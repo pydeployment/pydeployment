@@ -4,7 +4,7 @@ from subprocess import CalledProcessError, PIPE, Popen
 from typing import Any, Dict, Iterator, List
 
 # PyDeployment version
-__version__ = "1.3.19"
+__version__ = "1.3.20"
 # Default version of PyInstaller. Can be set to a specific value if
 # PyDeployment breaks using a future version
 PYI_VERSION = None
