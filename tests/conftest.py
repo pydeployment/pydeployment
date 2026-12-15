@@ -30,12 +30,12 @@ def change_test_dir(tmp_path: PosixPath, monkeypatch: MonkeyPatch) -> None:
 
 
 @fixture
-def run_cmd() -> Callable[[str], Iterator[str]]:
+def run_cmd() -> Callable[[list], Iterator[str]]:
     """
     Fixture for the run command function
 
     :return: Run command function
-    :rtype: Callable[[str], Iterator[str]]
+    :rtype: Callable[[list], Iterator[str]]
     """
     return run_command
 

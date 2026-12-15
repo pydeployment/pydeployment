@@ -11,13 +11,13 @@ from _pytest.raises import RaisesExc
 @mark.parametrize(
     "command,output,exception",
     (
-        ("echo test", "test\n", does_not_raise()),
-        ("", "", raises(Exception))
+        (["echo", "test"], "test\n", does_not_raise()),
+        ([], "", raises(Exception))
     )
 )
 def test_run_command(
-        run_cmd: Callable[[str], Iterator[str]],
-        command: str,
+        run_cmd: Callable[[list], Iterator[str]],
+        command: list,
         output: str,
         exception: does_not_raise | RaisesExc
     ) -> None:
@@ -25,16 +25,16 @@ def test_run_command(
     Test `run_command` function
 
     :param run_cmd: Run command function
-    :type run_cmd: Callable[[str], Iterator[str]]
+    :type run_cmd: Callable[[list], Iterator[str]]
     :param command: Command
-    :type command: str
+    :type command: list
     :param output: Expected output
     :type output: str
     :param exception: Expected exception context
     :type exception: contextlib.nullcontext | _pytest.raises.RaisesExc
     """
     if command and python_compiler()[:3] == "MSC":
-        command = f"cmd /c {command}"
+        command = ["cmd", "/c"] + command
     out = ""
     with exception:
         for line in run_cmd(command):

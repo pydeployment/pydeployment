@@ -85,7 +85,7 @@ class BuildWindows(Build):
                 file.close()
         self.logger.debug(f"Created build info files")
         self.logger.info("Running makensis")
-        self.run_command(f"{self.config.MAKENSIS} {nsis}", self.logger.info)
+        self.run_command([self.config.MAKENSIS, nsis], self.logger.info)
         self.logger.debug("Finished running makensis")
         package = glob(join("build", "*.exe"))[0]
         # Move file to current working directory

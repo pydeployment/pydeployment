@@ -108,13 +108,13 @@ def test_build_calc_dir_size(
 @mark.parametrize(
     "command,output,exception",
     (
-        ("echo test", "test", does_not_raise()),
-        ("", "", raises(Exception))
+        (["echo", "test"], "test", does_not_raise()),
+        ([], "", raises(Exception))
     )
 )
 def test_build_run_command(
         build: Build,
-        command: str,
+        command: list,
         output: str,
         exception: does_not_raise | RaisesExc
     ) -> None:
@@ -124,14 +124,14 @@ def test_build_run_command(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param command: Command
-    :type command: str
+    :type command: list
     :param output: Expected output
     :type output: str
     :param exception: Expected exception context
     :type exception: contextlib.nullcontext | _pytest.raises.RaisesExc
     """
     if command and python_compiler()[:3] == "MSC":
-        command = f"cmd /c {command}"
+        command = ["cmd", "/c"] + command
     with exception:
         assert build.run_command(command) == output
 
