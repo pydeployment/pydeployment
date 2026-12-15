@@ -1,7 +1,6 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import nullcontext as does_not_raise
 from platform import python_compiler
-from typing import Iterator
 
 from pytest import mark, raises
 from _pytest.raises import RaisesExc

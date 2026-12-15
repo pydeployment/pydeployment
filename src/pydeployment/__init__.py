@@ -1,7 +1,7 @@
+from collections.abc import Iterator
 from os.path import join
 from platform import python_compiler
 from subprocess import CalledProcessError, PIPE, Popen
-from typing import Any, Dict, Iterator, List
 
 # PyDeployment version
 __version__ = "1.3.20"
@@ -31,14 +31,14 @@ DISPLAY_ORDER = (
 )
 
 
-def run_command(cmd: List[str], **kwargs: Dict[str, Any]) -> Iterator[str]:
+def run_command(cmd: list[str], **kwargs: object) -> Iterator[str]:
     """
     Generator function yielding command outputs
 
     :param cmd: Command
-    :type cmd: List[str]
+    :type cmd: list[str]
     :param kwargs: Keyword arguments to pass to `subprocess.Popen`
-    :type kwargs: Dict[str, Any]
+    :type kwargs: object
     :return: Output line
     :rtype: Iterator[str]
     """

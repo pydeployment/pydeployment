@@ -3,8 +3,6 @@ from glob import glob
 from os import mkdir
 from os.path import exists, join
 from platform import system
-from shutil import move
-from typing import Optional, Tuple
 
 from pytest import mark
 from _pytest.monkeypatch import MonkeyPatch
@@ -33,7 +31,7 @@ def test_build_macos(build_macos: BuildMacos) -> None:
 def test_build_macos_notarize_app(
         build_macos: BuildMacos,
         build_config: BuildConfig,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_notarize_app` method
@@ -63,7 +61,7 @@ def test_build_macos_notarize_app(
 @macos
 def test_build_macos_build_dmg(
         build_macos: BuildMacos,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_build_dmg` method
@@ -86,7 +84,7 @@ def test_build_macos_build_dmg(
 def test_build_macos_make_app_from_appdir(
         build_macos: BuildMacos,
         monkeypatch: MonkeyPatch,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_make_app_from_appdir` method
@@ -113,7 +111,7 @@ def test_build_macos_make_app_from_appdir(
 @macos
 def test_build_macos_sub(
         build_macos: BuildMacos,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_sub` method
@@ -162,7 +160,7 @@ def test_build_macos_make_app(build_macos: BuildMacos) -> None:
 @macos
 def test_build_macos_make_arc_from_appdir(
         build_macos: BuildMacos,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_make_arc_from_appdir` method

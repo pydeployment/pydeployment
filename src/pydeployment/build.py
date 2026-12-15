@@ -9,7 +9,6 @@ from shlex import split
 from shutil import Error as ShutilError, move, rmtree
 from stat import S_IWUSR
 from sys import platform
-from typing import Any, Dict, List
 from venv import create
 
 from . import DISPLAY_ORDER, PYEXE, PYI_VERSION, run_command
@@ -71,7 +70,7 @@ class Build:
                 )
         return 0
 
-    def validate_pyi_arg(self, opts: List[str], arg: str) -> int:
+    def validate_pyi_arg(self, opts: list[str], arg: str) -> int:
         """
         Check if the PyInstaller arguments string contains any of the
         options in `opts` and if not then add the first option and `arg`
@@ -79,7 +78,7 @@ class Build:
         option is used to parse spec file arguments
 
         :param opts: Options to check
-        :type opts: List[str]
+        :type opts: list[str]
         :param arg: Argument to add
         :type arg: str
         :return: Return code
@@ -124,19 +123,19 @@ class Build:
 
     def run_command(
             self,
-            cmd: List[str],
-            method: Callable[[str], None]=None,
-            **kwargs: Dict[str, Any]
+            cmd: list[str],
+            method: Callable[[str], None] | None=None,
+            **kwargs: object
         ) -> str:
         """
         Run a command
 
         :param cmd: Command to run
-        :type cmd: List[str]
+        :type cmd: list[str]
         :param method: Logger method
-        :type method: Callable[[str], None]
+        :type method: Callable[[str], None] | None
         :param kwargs: Keyword arguments to pass to `run_command` function
-        :type kwargs: Dict[str, Any]
+        :type kwargs: object
         :return: Command output
         :rtype: str
         """

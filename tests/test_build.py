@@ -1,9 +1,7 @@
 from collections.abc import Callable
 from contextlib import nullcontext as does_not_raise
-from os import mkdir
 from os.path import exists, join
 from platform import machine, python_compiler
-from typing import Optional, Tuple
 
 from pytest import mark, raises
 from _pytest.capture import CaptureFixture
@@ -89,7 +87,7 @@ def test_build_is_set(build: Build) -> None:
 @mark.order(4)
 def test_build_calc_dir_size(
         build: Build,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `calc_dir_size` method
@@ -139,7 +137,7 @@ def test_build_run_command(
 @mark.order(4)
 def test_build_run_pyinstaller(
         build: Build,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]],
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]],
         capfd: CaptureFixture
     ) -> None:
     """
@@ -164,7 +162,7 @@ def test_build_run_pyinstaller(
 @mark.order(4)
 def test_build_validate_paths(
         build: Build,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_validate_paths` method
@@ -207,7 +205,7 @@ def test_build_confirm_delete_dirs(build: Build) -> None:
 @mark.order(4)
 def test_build_set_up_venv(
         build: Build,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]],
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]],
         py: str
     ) -> None:
     """
@@ -242,7 +240,7 @@ def test_build_clean(build: Build) -> None:
 @mark.order(4)
 def test_build_move_app(
         build: Build,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_move_app` method
