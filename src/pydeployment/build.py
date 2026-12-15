@@ -8,6 +8,7 @@ from platform import machine
 from shlex import split
 from shutil import Error as ShutilError, move, rmtree
 from stat import S_IWUSR
+from sys import platform
 from typing import Any, Dict, List
 from venv import create
 
@@ -163,7 +164,12 @@ class Build:
             "--log", log, target
         ]
         if self.is_set("PYI_ARGS"):
-            cmd += split(self.config.PYI_ARGS)
+            if platform == "win32":
+                # posix=False preserves backslashes; strip the surrounding
+                # quotes it leaves on quoted tokens
+                cmd += [a.strip('"') for a in split(self.config.PYI_ARGS, posix=False)]
+            else:
+                cmd += split(self.config.PYI_ARGS)
         self.run_command(cmd, None)
         if self.config.MODE == "PY":
             basename_py = basename(target.removesuffix(".py"))
