@@ -1,6 +1,7 @@
 from argparse import ArgumentError, Namespace
 from os import environ
 from os.path import basename, exists
+from shlex import split
 from sys import argv
 
 from dotenv import dotenv_values
@@ -55,6 +56,10 @@ class BuildConfig:
         # Coerce target to a single-item list
         if self._is_set("TARGET", config):
             config["TARGET"] = [config["TARGET"]]
+        # Coerce PyInstaller arguments from the env file into a list so
+        # they match what arrives from argv
+        if self._is_set("PYI_ARGS", config):
+            config["PYI_ARGS"] = split(config["PYI_ARGS"])
         return config
 
     def _get_config_from_argv(self) -> dict[str, object]:
@@ -72,12 +77,8 @@ class BuildConfig:
             index = args.index("--")
         except ValueError:
             index = len(args)
-        if index < len(args) - 1:
-            pyi_args = " ".join(args[index + 1:])
-        else:
-            pyi_args = ""
         config = vars(parser.parse_args(args[:index]))
-        config["PYI_ARGS"] = pyi_args
+        config["PYI_ARGS"] = args[index + 1:]
         return config
 
     def _validate_target(self, config: dict[str, object]) -> int:
@@ -113,9 +114,9 @@ class BuildConfig:
         """
         targets = config["TARGET"]
         config["TARGET"] = targets[0]
-        args = " ".join(targets[1:])
+        args = targets[1:]
         if args:
-            config["PYI_ARGS"] = " ".join([args, config["PYI_ARGS"]])
+            config["PYI_ARGS"] = args + config["PYI_ARGS"]
         return 0
 
     def _handle_defaults(self, config: dict[str, object]) -> int:

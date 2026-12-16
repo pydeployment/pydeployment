@@ -215,13 +215,13 @@ class BuildMacos(Build):
         else:
             if self.is_set("CERT"):
                 self.validate_pyi_arg(
-                    ["--codesign-identity"], f"'{self.config.CERT}'"
+                    ["--codesign-identity"], self.config.CERT
                 )
             self.validate_pyi_arg(
-                ["--osx-entitlements-file"], f"'{self.config.ENTI}'"
+                ["--osx-entitlements-file"], self.config.ENTI
             )
             self.validate_pyi_arg(
-                ["--osx-bundle-identifier"], f"'{self.config.ID}'"
+                ["--osx-bundle-identifier"], self.config.ID
             )
             self.run_pyinstaller(self.config.TARGET)
         try:

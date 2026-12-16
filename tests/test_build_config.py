@@ -115,8 +115,8 @@ def test_build_config_validate_target(
 @mark.parametrize(
     "target,output",
     (
-        (["a", "b", "c"], ("a", "b c ")),
-        (["a"], ("a", ""))
+            (["a", "b", "c"], ("a", ["b", "c"])),
+            (["a"], ("a", []))
     )
 )
 def test_build_config_handle_target(
@@ -134,9 +134,10 @@ def test_build_config_handle_target(
     :param output: Expected output
     :type output: tuple[str, str]
     """
-    input_cfg = {"TARGET": target, "PYI_ARGS": ""}
+    input_cfg = {"TARGET": target, "PYI_ARGS": []}
     output_cfg = {"TARGET": output[0], "PYI_ARGS": output[1]}
     assert build_config._handle_target(input_cfg) == 0
+    assert input_cfg == output_cfg
 
 
 @mark.order(3)
@@ -201,7 +202,7 @@ def test_build_config_handle_defaults(
         ("PASS", None, "Darwin"),
         ("NSIS", None, "Windows"),
         ("MAKENSIS", None, "Windows"),
-        ("PYI_ARGS", "", None),
+        ("PYI_ARGS", [], None),
         ("MODE", "PY", None)
     )
 )

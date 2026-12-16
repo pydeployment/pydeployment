@@ -5,10 +5,8 @@ from os import access, chmod, makedirs, W_OK
 from os.path import abspath, basename, exists, join
 from pathlib import Path
 from platform import machine
-from shlex import split
 from shutil import Error as ShutilError, move, rmtree
 from stat import S_IWUSR
-from sys import platform
 from venv import create
 
 from . import DISPLAY_ORDER, PYEXE, PYI_VERSION, run_command
@@ -44,13 +42,12 @@ class Build:
             self.pyi_version = self.config.PYI_VERSION
         else:
             self.pyi_version = PYI_VERSION
-        # Remove --distpath option from PyInstaller arguments
+        # Remove --distpath option and its value from the PYI_ARGS list
         if "--distpath" in self.config.PYI_ARGS:
-            args = self.config.PYI_ARGS.split()
+            args = self.config.PYI_ARGS
             index = args.index("--distpath")
-            for i in range(2):
-                args.pop(index)
-            self.config.PYI_ARGS = " ".join(args)
+            del args[index:index + 2]
+            self.config.PYI_ARGS = args
 
     def override_platform_vars(self, prefix: str) -> int:
         """
@@ -84,15 +81,15 @@ class Build:
         :return: Return code
         :rtype: int
         """
-        args = self.config.PYI_ARGS.split()
+        args = self.config.PYI_ARGS
         if all(opt not in args for opt in opts):
-            try:
+            insert = [opts[0]] + ([arg] if arg else [])
+            if "--" in args:
                 index = args.index("--")
-                for item in (arg, opts[0]):
-                    args.insert(index, item)
-                self.config.PYI_ARGS = " ".join(args)
-            except ValueError:
-                self.config.PYI_ARGS += f" {opts[0]} {arg}"
+                args = args[:index] + insert + args[index:]
+            else:
+                args = args + insert
+            self.config.PYI_ARGS = args
         return 0
 
     def is_set(self, key: str) -> bool:
@@ -163,16 +160,11 @@ class Build:
             "--log", log, target
         ]
         if self.is_set("PYI_ARGS"):
-            if platform == "win32":
-                # posix=False preserves backslashes; strip the surrounding
-                # quotes it leaves on quoted tokens
-                cmd += [a.strip('"') for a in split(self.config.PYI_ARGS, posix=False)]
-            else:
-                cmd += split(self.config.PYI_ARGS)
+            cmd += self.config.PYI_ARGS
         self.run_command(cmd, None)
         if self.config.MODE == "PY":
             basename_py = basename(target.removesuffix(".py"))
-            args = self.config.PYI_ARGS.split()
+            args = self.config.PYI_ARGS
             for opt in ("-n", "--name"):
                 if opt in args:
                     index = args.index(opt)
