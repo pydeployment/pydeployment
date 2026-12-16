@@ -39,14 +39,17 @@ def test_build_override_platform_vars(build: Build) -> None:
 @mark.parametrize(
     "pyi_args,result",
     (
-        ("", " -o opt"),
-        ("t", "t -o opt"),
-        ("-- t", "-o opt -- t"),
-        ("t -- t", "t -o opt -- t"),
-        ("-o opt", "-o opt"),
-        ("t --option opt", "t --option opt"),
-        ("-o opt -- t", "-o opt -- t"),
-        ("t --option opt -- t", "t --option opt -- t")
+            ([], ["-o", "opt"]),
+            (["t"], ["t", "-o", "opt"]),
+            (["--", "t"], ["-o", "opt", "--", "t"]),
+            (["t", "--", "t"], ["t", "-o", "opt", "--", "t"]),
+            (["-o", "opt"], ["-o", "opt"]),
+            (["t", "--option", "opt"], ["t", "--option", "opt"]),
+            (["-o", "opt", "--", "t"], ["-o", "opt", "--", "t"]),
+            (
+                    ["t", "--option", "opt", "--", "t"],
+                    ["t", "--option", "opt", "--", "t"]
+            )
     )
 )
 def test_build_validate_pyi_arg(
