@@ -5,9 +5,10 @@ from os import access, chmod, makedirs, W_OK
 from os.path import abspath, basename, exists, join
 from pathlib import Path
 from platform import machine
+from shlex import split
 from shutil import Error as ShutilError, move, rmtree
 from stat import S_IWUSR
-from typing import Any, Dict, List
+from sys import platform
 from venv import create
 
 from . import DISPLAY_ORDER, PYEXE, PYI_VERSION, run_command
@@ -69,7 +70,7 @@ class Build:
                 )
         return 0
 
-    def validate_pyi_arg(self, opts: List[str], arg: str) -> int:
+    def validate_pyi_arg(self, opts: list[str], arg: str) -> int:
         """
         Check if the PyInstaller arguments string contains any of the
         options in `opts` and if not then add the first option and `arg`
@@ -77,7 +78,7 @@ class Build:
         option is used to parse spec file arguments
 
         :param opts: Options to check
-        :type opts: List[str]
+        :type opts: list[str]
         :param arg: Argument to add
         :type arg: str
         :return: Return code
@@ -122,24 +123,23 @@ class Build:
 
     def run_command(
             self,
-            cmd: str,
-            method: Callable[[str], None]=None,
-            **kwargs: Dict[str, Any]
+            cmd: list[str],
+            method: Callable[[str], None] | None=None,
+            **kwargs: object
         ) -> str:
         """
         Run a command
 
         :param cmd: Command to run
-        :type cmd: str
+        :type cmd: list[str]
         :param method: Logger method
-        :type method: Callable[[str], None]
-        :param kwargs: Keyword arguments to pass to `run_command`
-            function
-        :type kwargs: Dict[str, Any]
+        :type method: Callable[[str], None] | None
+        :param kwargs: Keyword arguments to pass to `run_command` function
+        :type kwargs: object
         :return: Command output
         :rtype: str
         """
-        self.logger.debug(f"Command: {cmd}")
+        self.logger.debug(f"Command: " + " ".join(cmd))
         output = ""
         for line in run_command(cmd, **kwargs):
             output += line
@@ -158,9 +158,17 @@ class Build:
         """
         self.logger.info("Running PyInstaller")
         log = self.config.LOG if self.config.LOG != "WARNING" else "WARN"
-        cmd = f"{self.py} -OO -m PyInstaller --noconfirm --log {log} {target}"
+        cmd = [
+            self.py, "-OO", "-m", "PyInstaller", "--noconfirm",
+            "--log", log, target
+        ]
         if self.is_set("PYI_ARGS"):
-            cmd += f" {self.config.PYI_ARGS}"
+            if platform == "win32":
+                # posix=False preserves backslashes; strip the surrounding
+                # quotes it leaves on quoted tokens
+                cmd += [a.strip('"') for a in split(self.config.PYI_ARGS, posix=False)]
+            else:
+                cmd += split(self.config.PYI_ARGS)
         self.run_command(cmd, None)
         if self.config.MODE == "PY":
             basename_py = basename(target.removesuffix(".py"))
@@ -256,13 +264,19 @@ class Build:
         )
         if self.is_set("REQUIREMENTS"):
             self.run_command(
-                f"{self.py} -m pip install -r {self.config.REQUIREMENTS}",
+                [
+                    self.py, "-m", "pip", "install", "-r",
+                    self.config.REQUIREMENTS
+                ],
                 self.logger.info
             )
-        cmd = f"{self.py} -m pip install pyinstaller"
+        spec = "pyinstaller"
         if self.pyi_version:
-            cmd += f"=={self.pyi_version}"
-        self.run_command(cmd, self.logger.info)
+            spec += f"=={self.pyi_version}"
+        self.run_command(
+            [self.py, "-m", "pip", "install", spec],
+            self.logger.info
+        )
         self.logger.debug(f"Set up virtual environment: {self.venv}")
         return 0
 

@@ -1,8 +1,7 @@
 from collections.abc import Callable
 from os import environ
-from typing import Any, Dict, List, Optional, Tuple
 
-from pytest import fixture, mark
+from pytest import mark
 from _pytest.monkeypatch import MonkeyPatch
 
 from . import BuildConfig
@@ -31,7 +30,7 @@ def test_build_config(build_config: BuildConfig) -> None:
 def test_build_config_is_set(
         build_config: BuildConfig,
         key: str,
-        dict_: Dict[str, Any],
+        dict_: dict[str, object],
         result: bool
     ) -> None:
     """
@@ -42,7 +41,7 @@ def test_build_config_is_set(
     :param key: Key
     :type key: str
     :param dict_: Dictionary
-    :type dict_: Dict[str, Any]
+    :type dict_: dict[str, object]
     :param result: Expected result
     :type result: bool
     """
@@ -87,7 +86,7 @@ def test_build_config_get_config_from_argv(build_config: BuildConfig) -> None:
 )
 def test_build_config_validate_target(
         build_config: BuildConfig,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]],
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]],
         target: str,
         code: str
     ) -> None:
@@ -122,8 +121,8 @@ def test_build_config_validate_target(
 )
 def test_build_config_handle_target(
         build_config: BuildConfig,
-        target: List[str],
-        output: Tuple[str, str]
+        target: list[str],
+        output: tuple[str, str]
     ) -> None:
     """
     Test `_handle_target` method
@@ -131,9 +130,9 @@ def test_build_config_handle_target(
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
     :param target: List of targets
-    :type target: List[str]
+    :type target: list[str]
     :param output: Expected output
-    :type output: Tuple[str, str]
+    :type output: tuple[str, str]
     """
     input_cfg = {"TARGET": target, "PYI_ARGS": ""}
     output_cfg = {"TARGET": output[0], "PYI_ARGS": output[1]}

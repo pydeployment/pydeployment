@@ -146,11 +146,12 @@ class BuildLinux(Build):
         self.logger.info("Running appimagetool")
         package = f"{self.package}.AppImage"
         appname = package.removesuffix(f"-{self.arch}.AppImage")
-        verbose = "-v " if self.config.LOG == "DEBUG" else ""
+        cmd = [self.config.APPIMAGETOOL, "--no-check-permissions"]
+        if self.config.LOG == "DEBUG":
+            cmd.append("-v")
         if self.config.RUNTIME_FILE:
-            runtime = f"--runtime-file {self.config.RUNTIME_FILE} "
-        else:
-            runtime = ""
+            cmd += ["--runtime-file", self.config.RUNTIME_FILE]
+        cmd.append(appdir)
         # Set environment
         env = {
             "APPIMAGE_EXTRACT_AND_RUN": "1",
@@ -158,11 +159,7 @@ class BuildLinux(Build):
             "ARCH": self.arch
         }
         # Run appimagetool
-        self.run_command(
-            f"{self.config.APPIMAGETOOL} --no-check-permissions "
-            f"{verbose}{runtime}{appdir}",
-            self.logger.debug, env=env
-        )
+        self.run_command(cmd, self.logger.debug, env=env)
         self.logger.debug(f"Packaged app: {package}")
         return package
 

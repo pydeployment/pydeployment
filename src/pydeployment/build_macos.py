@@ -49,15 +49,16 @@ class BuildMacos(Build):
         self.logger.info(f"Notarizing: {basename(appdir)}")
         zip = f"{self.package}.zip"
         self.run_command(
-            f"ditto -ck --sequesterRsrc --keepParent '{appdir}' '{zip}'",
+            ["ditto", "-ck", "--sequesterRsrc", "--keepParent", appdir, zip],
             None
         )
         if self.is_set("KEYC"):
             self.logger.info(f"Using keychain profile: {self.config.KEYC}")
             self.run_command(
-                f"xcrun notarytool submit '{zip}' "
-                f"--keychain-profile '{self.config.KEYC}' "
-                "--wait",
+                [
+                    "xcrun", "notarytool", "submit", zip,
+                    "--keychain-profile", self.config.KEYC, "--wait"
+                ],
                 self.logger.info
             )
         elif all((
@@ -65,16 +66,21 @@ class BuildMacos(Build):
         )):
             self.logger.info(f"Using Apple ID: {self.config.APID}")
             self.run_command(
-                f"xcrun notarytool submit '{zip}' "
-                f"--apple-id '{self.config.APID}' "
-                f"--team-id '{self.config.TMID}' "
-                f"--password '{self.config.PASS}' "
-                "--wait",
+                [
+                    "xcrun", "notarytool", "submit", zip,
+                    "--apple-id", self.config.APID,
+                    "--team-id", self.config.TMID,
+                    "--password", self.config.PASS,
+                    "--wait"
+                ],
                 self.logger.info
             )
         else:
             return 1
-        self.run_command(f"xcrun stapler staple '{appdir}'", self.logger.info)
+        self.run_command(
+            ["xcrun", "stapler", "staple", appdir],
+            self.logger.info
+        )
         self.logger.debug(f"Notarized: {basename(appdir)}")
         return 0
 
@@ -92,12 +98,17 @@ class BuildMacos(Build):
         # Create a directory to be converted to DMG
         dmg = join("build", "build.dmg")
         self.run_command(
-            f"hdiutil create -size {self.calc_dir_size(appdir)}k -fs HFS+ "
-            f"-volname '{self.config.APPNAME}' -o '{dmg}'",
+            [
+                "hdiutil", "create", "-size", f"{self.calc_dir_size(appdir)}k",
+                "-fs", "HFS+", "-volname", self.config.APPNAME, "-o", dmg
+            ],
             self.logger.info
         )
         # Get the name of the DMG directory
-        output = self.run_command(f"hdiutil attach '{dmg}'", self.logger.info)
+        output = self.run_command(
+            ["hdiutil", "attach", dmg],
+            self.logger.info
+        )
         dmgdir = output.split("\t")[-1]
         # Move the app bundle to the DMG directory
         self.logger.debug(f"Moving {basename(appdir)} to {dmgdir}")
@@ -112,14 +123,14 @@ class BuildMacos(Build):
         self.logger.debug(f"Setting icon: {basename(self.config.ICON)}")
         volumeicon = join(dmgdir, ".VolumeIcon.icns")
         copy(self.config.ICON, volumeicon)
-        self.run_command(f"SetFile -c icnC '{volumeicon}'", None)
-        self.run_command(f"SetFile -a C '{dmgdir}'", None)
+        self.run_command(["SetFile", "-c", "icnC", volumeicon], None)
+        self.run_command(["SetFile", "-a", "C", dmgdir], None)
         self.logger.debug(f"Set icon: {basename(self.config.ICON)}")
         # Detach DMG directory
-        self.run_command(f"hdiutil detach '{dmgdir}'", self.logger.info)
+        self.run_command(["hdiutil", "detach", dmgdir], self.logger.info)
         # Convert DMG file to immutable DMG
         self.run_command(
-            f"hdiutil convert '{dmg}' -format UDZO -o '{package}'",
+            ["hdiutil", "convert", dmg, "-format", "UDZO", "-o", package],
             self.logger.info
         )
         self.logger.debug(f"Built DMG: {package}")

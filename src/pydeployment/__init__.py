@@ -1,11 +1,10 @@
+from collections.abc import Iterator
 from os.path import join
 from platform import python_compiler
-from shlex import split
 from subprocess import CalledProcessError, PIPE, Popen
-from typing import Any, Dict, Iterator
 
 # PyDeployment version
-__version__ = "1.3.19"
+__version__ = "1.3.20"
 # Default version of PyInstaller. Can be set to a specific value if
 # PyDeployment breaks using a future version
 PYI_VERSION = None
@@ -32,22 +31,18 @@ DISPLAY_ORDER = (
 )
 
 
-def run_command(cmd: str, **kwargs: Dict[str, Any]) -> Iterator[str]:
+def run_command(cmd: list[str], **kwargs: object) -> Iterator[str]:
     """
     Generator function yielding command outputs
-    
+
     :param cmd: Command
-    :type cmd: str
+    :type cmd: list[str]
     :param kwargs: Keyword arguments to pass to `subprocess.Popen`
-    :type kwargs: Dict[str, Any]
+    :type kwargs: object
     :return: Output line
     :rtype: Iterator[str]
     """
-    if python_compiler()[:3] == "MSC":
-        command = cmd.split()
-    else:
-        command = split(cmd)
-    process = Popen(command, stdout=PIPE, shell=False, text=True, **kwargs)
+    process = Popen(cmd, stdout=PIPE, shell=False, text=True,  **kwargs)
     for line in iter(process.stdout.readline, ""):
         yield line
     process.stdout.close()

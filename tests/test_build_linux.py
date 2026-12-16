@@ -1,8 +1,6 @@
 from collections.abc import Callable
 from os.path import exists, join
 from platform import system
-from shutil import move
-from typing import Optional, Tuple
 
 from pytest import mark
 
@@ -52,7 +50,7 @@ def test_build_linux_get_appimage_runtime(build_linux: BuildLinux) -> None:
 @linux
 def test_build_linux_make_desktop_file(
         build_linux: BuildLinux,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_make_desktop_file` method
@@ -74,7 +72,7 @@ def test_build_linux_make_desktop_file(
 @linux
 def test_build_linux_add_appdata(
         build_linux: BuildLinux,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_add_appdata` method
@@ -97,7 +95,7 @@ def test_build_linux_add_appdata(
 @linux
 def test_build_linux_make_app_from_appdir(
         build_linux: BuildLinux,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_make_app_from_appdir` method
@@ -131,7 +129,7 @@ def test_build_linux_make_app(build_linux: BuildLinux) -> None:
 @linux
 def test_build_linux_make_arc_from_appdir(
         build_linux: BuildLinux,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_make_arc_from_appdir` method

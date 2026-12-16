@@ -1,5 +1,4 @@
 from argparse import ArgumentParser
-from typing import Optional
 
 from . import __version__
 
@@ -9,9 +8,9 @@ class ArgParser(ArgumentParser):
     Class to parse command line arguments
 
     :param system: Name of system OS (Linux, Darwin, or Windows)
-    :type system: Optional[str]
+    :type system: str | None
     """
-    def __init__(self, system: Optional[str]=None) -> None:
+    def __init__(self, system: str | None=None) -> None:
         """
         Constructor
         """

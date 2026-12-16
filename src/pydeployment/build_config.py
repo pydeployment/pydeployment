@@ -2,7 +2,6 @@ from argparse import ArgumentError, Namespace
 from os import environ
 from os.path import basename, exists
 from sys import argv
-from typing import Any, Dict
 
 from dotenv import dotenv_values
 
@@ -24,7 +23,7 @@ class BuildConfig:
         self.logger = logger
         self.system = system
 
-    def _is_set(self, key: str, dict_: Dict[str, Any]) -> bool:
+    def _is_set(self, key: str, dict_: dict[str, object]) -> bool:
         """
         Check if a key `key` in the dictionary `dict_` exists and is
         not empty
@@ -32,21 +31,21 @@ class BuildConfig:
         :param key: Key to check
         :type key: str
         :param dict_: Dictionary in which to check the key
-        :type dict_: Dict[str, Any]
+        :type dict_: dict[str, object]
         :return: True if a value in the dictionary exists and is not
             empty
         :rtype: bool
         """
         return not (key not in dict_.keys() or not dict_[key])
 
-    def _get_config_from_env(self) -> Dict[str, Any]:
+    def _get_config_from_env(self) -> dict[str, object]:
         """
         Get configuration from the environment file, either .env in the
         current working directory or the path specified in the
         `ENV_FILE` environment variable
 
         :return: Variables from environment file
-        :rtype: Dict[str, Any]
+        :rtype: dict[str, object]
         """
         if self._is_set("ENV_FILE", environ):
             env_file = environ["ENV_FILE"]
@@ -58,14 +57,14 @@ class BuildConfig:
             config["TARGET"] = [config["TARGET"]]
         return config
 
-    def _get_config_from_argv(self) -> Dict[str, Any]:
+    def _get_config_from_argv(self) -> dict[str, object]:
         """
         Get configuration from command line arguments. Any parameters
         beyond the `--` marker are for PyInstaller to handle and are
         mapped to the `PYI_ARGS` key
 
         :return: Variables from command line
-        :rtype: Dict[str, Any]
+        :rtype: dict[str, object]
         """
         parser = ArgParser(self.system)
         args = argv[1:]
@@ -81,12 +80,12 @@ class BuildConfig:
         config["PYI_ARGS"] = pyi_args
         return config
 
-    def _validate_target(self, config: Dict[str, Any]) -> int:
+    def _validate_target(self, config: dict[str, object]) -> int:
         """
         Validate the target files of the configuration
 
         :param config: Configuration dictionary
-        :type config: Dict[str, Any]
+        :type config: dict[str, object]
         :return: Return code
         :rtype: int
         """
@@ -102,13 +101,13 @@ class BuildConfig:
             return 1
         return 0
 
-    def _handle_target(self, config: Dict[str, Any]) -> int:
+    def _handle_target(self, config: dict[str, object]) -> int:
         """
         Handle the target file by making the first argument the target
         and the rest as PyInstaller arguments
 
         :param config: Configuration dictionary
-        :type config: Dict[str, Any]
+        :type config: dict[str, object]
         :return: Return code
         :rtype: int
         """
@@ -119,13 +118,13 @@ class BuildConfig:
             config["PYI_ARGS"] = " ".join([args, config["PYI_ARGS"]])
         return 0
 
-    def _handle_defaults(self, config: Dict[str, Any]) -> int:
+    def _handle_defaults(self, config: dict[str, object]) -> int:
         """
         Assign default values to config parameters based on the spec
         file
 
         :param config: Configuration dictionary
-        :type config: Dict[str, Any]
+        :type config: dict[str, object]
         :return: Return code
         :rtype: int
         """

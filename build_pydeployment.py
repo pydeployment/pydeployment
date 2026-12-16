@@ -1,6 +1,6 @@
 from argparse import ArgumentParser
 from glob import glob
-from os.path import dirname, exists, join
+from os.path import dirname, join
 from shutil import rmtree
 from sys import exit
 from venv import create
@@ -57,7 +57,7 @@ class BuildPyDeployment:
         )
         return parser
 
-    def _run_command(self, cmd: str) -> int:
+    def _run_command(self, cmd: list[str]) -> int:
         """
         Run a command
 
@@ -66,7 +66,7 @@ class BuildPyDeployment:
         :return: Return code
         :rtype: int
         """
-        self.logger.debug(f"Command: {cmd}")
+        self.logger.debug(f"Command: " + " ".join(cmd))
         for line in run_command(cmd):
             self.logger.info(line.rstrip())
         return 0
@@ -83,7 +83,8 @@ class BuildPyDeployment:
         self.py = join(venv, PYEXE)
         create(venv, clear=True, with_pip=True, upgrade_deps=True)
         self.logger.debug(f"Installing pip dependency: build")
-        self._run_command(f"{self.py} -m pip install build")
+        # self._run_command(f"{self.py} -m pip install build")
+        self._run_command([self.py, "-m", "pip", "install", "build"])
         self.logger.debug(f"Set up virtual environment: {venv}")
         return 0
 
@@ -96,7 +97,7 @@ class BuildPyDeployment:
         """
         self.logger.info("Building pip project")
         self._run_command(
-            f"{self.py} -m build -o {self.args.OUTDIR} {self.srcdir}"
+            [self.py, "-m", "build", "-o", self.args.OUTDIR, self.srcdir]
         )
         self.logger.debug("Built pip project")
         return 0

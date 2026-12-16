@@ -1,13 +1,12 @@
 from argparse import Namespace
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from logging import Logger
 from os import environ
 from os.path import abspath, exists
 from pathlib import PosixPath
 from platform import system
-from typing import Iterator, Optional, Tuple
 
-from pytest import fixture, mark
+from pytest import fixture
 from _pytest.monkeypatch import MonkeyPatch
 
 from . import *
@@ -30,12 +29,12 @@ def change_test_dir(tmp_path: PosixPath, monkeypatch: MonkeyPatch) -> None:
 
 
 @fixture
-def run_cmd() -> Callable[[str], Iterator[str]]:
+def run_cmd() -> Callable[[list], Iterator[str]]:
     """
     Fixture for the run command function
 
     :return: Run command function
-    :rtype: Callable[[str], Iterator[str]]
+    :rtype: Callable[[list], Iterator[str]]
     """
     return run_command
 
@@ -69,28 +68,28 @@ def logger() -> Logger:
 @fixture
 def tmp_file(
         tmp_path: PosixPath
-    ) -> Callable[[str, Optional[str]], Tuple[str, Optional[str]]]:
+    ) -> Callable[[str, str | None], tuple[str, str | None]]:
     """
     Fixture for a function to create a temporary directory and file
 
     :param tmp_path: Temporary path
     :type tmp_path: pathlib.PosixPath
     :return: Temporary file function
-    :rtype: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+    :rtype: Callable[[str, str | None], tuple[str, str | None]]
     """
     def file(
             dir_: str="tmp",
-            path: Optional[str]=None
-        ) -> Tuple[str, Optional[str]]:
+            path: str | None=None
+        ) -> tuple[str, str | None]:
         """
         Create a temporary directory and file
 
         :param dir_: Directory name
         :type dir_: str
         :param path: File name
-        :type path: Optional[str]
+        :type path: str | None
         :return: Tuple of directory and file paths
-        :rtype: Tuple[str, Optional[str]]
+        :rtype: tuple[str, str | None]
         """
         d = tmp_path / dir_
         d.mkdir()
@@ -119,7 +118,7 @@ def build_config() -> BuildConfig:
 @fixture
 def config(
         build_config: BuildConfig,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> Namespace:
     """
     Fixture for a test build configuration
@@ -127,8 +126,7 @@ def config(
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     :return: Test configuration
     :rtype: argparse.Namespace
     """

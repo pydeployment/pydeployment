@@ -2,8 +2,6 @@ from collections.abc import Callable
 from os import mkdir
 from os.path import exists
 from platform import system
-from shutil import move
-from typing import Optional, Tuple
 
 from pytest import mark
 
@@ -41,7 +39,7 @@ def test_build_windows_get_makensis(build_windows: BuildWindows) -> None:
 @windows
 def test_build_windows_make_app_from_appdir(
         build_windows: BuildWindows,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_make_app_from_appdir` method
@@ -77,7 +75,7 @@ def test_build_windows_make_app(build_windows: BuildWindows) -> None:
 @windows
 def test_build_windows_make_arc_from_appdir(
         build_windows: BuildWindows,
-        tmp_file: Callable[[str, Optional[str]], Tuple[str, Optional[str]]]
+        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
     ) -> None:
     """
     Test `_make_arc_from_appdir` method
