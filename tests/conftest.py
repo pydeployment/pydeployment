@@ -68,19 +68,19 @@ def logger() -> Logger:
 @fixture
 def tmp_file(
         tmp_path: PosixPath
-    ) -> Callable[[str, str | None], tuple[str, str | None]]:
+    ) -> Callable[[str, str | None], list[str]]:
     """
     Fixture for a function to create a temporary directory and file
 
     :param tmp_path: Temporary path
     :type tmp_path: pathlib.PosixPath
     :return: Temporary file function
-    :rtype: Callable[[str, str | None], tuple[str, str | None]]
+    :rtype: Callable[[str, str | None], list[str]]
     """
     def file(
             dir_: str="tmp",
             path: str | None=None
-        ) -> tuple[str, str | None]:
+        ) -> list[str]:
         """
         Create a temporary directory and file
 
@@ -88,8 +88,8 @@ def tmp_file(
         :type dir_: str
         :param path: File name
         :type path: str | None
-        :return: Tuple of directory and file paths
-        :rtype: tuple[str, str | None]
+        :return: List of file paths
+        :rtype: list[str]
         """
         d = tmp_path / dir_
         d.mkdir()
@@ -118,7 +118,7 @@ def build_config() -> BuildConfig:
 @fixture
 def config(
         build_config: BuildConfig,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
+        tmp_file: Callable[[str, str | None], list[str]]
     ) -> Namespace:
     """
     Fixture for a test build configuration
@@ -126,7 +126,7 @@ def config(
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], tuple[str, str | None]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     :return: Test configuration
     :rtype: argparse.Namespace
     """
@@ -149,8 +149,8 @@ def config(
 @fixture
 def py() -> str:
     """
-    Fixture for the path to the python executable within a virtual
-    environment
+    Fixture for the string representation of the path to the python
+    executable within a virtual environment
 
     :return: Relative path to python executable
     :rtype: str
@@ -211,7 +211,7 @@ def build_windows(config: Namespace) -> BuildWindows:
 
 
 @fixture
-def mock_build_config() -> BuildConfig:
+def mock_build_config() -> type[BuildConfig]:
     """
     Fixture for the BuildConfig class to be used for mocking the
     `get_config` method

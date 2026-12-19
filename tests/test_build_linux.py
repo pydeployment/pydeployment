@@ -50,7 +50,7 @@ def test_build_linux_get_appimage_runtime(build_linux: BuildLinux) -> None:
 @linux
 def test_build_linux_make_desktop_file(
         build_linux: BuildLinux,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
+        tmp_file: Callable[[str, str | None], list[str]]
     ) -> None:
     """
     Test `_make_desktop_file` method
@@ -58,8 +58,7 @@ def test_build_linux_make_desktop_file(
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     """
     d, p = tmp_file(path="tmp")
     build_linux._make_desktop_file(d, p)
@@ -72,7 +71,7 @@ def test_build_linux_make_desktop_file(
 @linux
 def test_build_linux_add_appdata(
         build_linux: BuildLinux,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
+        tmp_file: Callable[[str, str | None], list[str]]
     ) -> None:
     """
     Test `_add_appdata` method
@@ -80,8 +79,7 @@ def test_build_linux_add_appdata(
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     """
     appdata = f"{build_linux.config.ID}.appdata.xml"
     d, p = tmp_file(path=appdata)
@@ -95,7 +93,7 @@ def test_build_linux_add_appdata(
 @linux
 def test_build_linux_make_app_from_appdir(
         build_linux: BuildLinux,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
+        tmp_file: Callable[[str, str | None], list[str]]
     ) -> None:
     """
     Test `_make_app_from_appdir` method
@@ -103,8 +101,7 @@ def test_build_linux_make_app_from_appdir(
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     """
     d, _ = tmp_file(dir_="test", path="test")
     package = build_linux._make_app_from_appdir(d)
@@ -129,7 +126,7 @@ def test_build_linux_make_app(build_linux: BuildLinux) -> None:
 @linux
 def test_build_linux_make_arc_from_appdir(
         build_linux: BuildLinux,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
+        tmp_file: Callable[[str, str | None], list[str]]
     ) -> None:
     """
     Test `_make_arc_from_appdir` method
@@ -137,8 +134,7 @@ def test_build_linux_make_arc_from_appdir(
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     """
     d, _ = tmp_file(dir_="test", path="test")
     package = build_linux._make_arc_from_appdir(d)

@@ -1,6 +1,6 @@
 from argparse import Namespace as N
 
-from pytest import mark, raises
+from pytest import mark
 from _pytest.capture import CaptureFixture
 
 from . import ArgParser
@@ -74,11 +74,11 @@ def test_arg_parser(
         arg_parser: ArgParser,
         capsys: CaptureFixture,
         input: str,
-        attr: str,
+        attr: str | None,
         result: str | N
     ) -> None:
     """
-    Test ArgParser class
+    Test ArgParser `parse_args` method
 
     :param arg_parser: Instance of ArgParser with all possible options
     :type arg_parser: pydeployment.arg_parser.ArgParser
