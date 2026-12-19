@@ -54,7 +54,7 @@ def test_build_override_platform_vars(build: Build) -> None:
 )
 def test_build_validate_pyi_arg(
         build: Build,
-        pyi_args: str,
+        pyi_args: list[str],
         result: str
     ) -> None:
     """
@@ -63,7 +63,7 @@ def test_build_validate_pyi_arg(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param pyi_args: PyInstaller arguments
-    :type pyi_args: str
+    :type pyi_args: list[str]
     :param result: Expected result
     :type result: str
     """
@@ -90,7 +90,7 @@ def test_build_is_set(build: Build) -> None:
 @mark.order(4)
 def test_build_calc_dir_size(
         build: Build,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
+        tmp_file: Callable[[str, str | None], list[str]]
     ) -> None:
     """
     Test `calc_dir_size` method
@@ -98,8 +98,7 @@ def test_build_calc_dir_size(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     """
     d, _ = tmp_file()
     assert isinstance(build.calc_dir_size(d), int)
@@ -140,7 +139,7 @@ def test_build_run_command(
 @mark.order(4)
 def test_build_run_pyinstaller(
         build: Build,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]],
+        tmp_file: Callable[[str, str | None], list[str]],
         capfd: CaptureFixture
     ) -> None:
     """
@@ -149,8 +148,7 @@ def test_build_run_pyinstaller(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     :param capfd: Capture fixture
     :type capfd: _pytest.capture.CaptureFixture
     """
@@ -165,7 +163,7 @@ def test_build_run_pyinstaller(
 @mark.order(4)
 def test_build_validate_paths(
         build: Build,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
+        tmp_file: Callable[[str, str | None], list[str]]
     ) -> None:
     """
     Test `_validate_paths` method
@@ -173,8 +171,7 @@ def test_build_validate_paths(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     """
     _, p = tmp_file(path="tmp.txt")
     build.LICENSE = p
@@ -208,7 +205,7 @@ def test_build_confirm_delete_dirs(build: Build) -> None:
 @mark.order(4)
 def test_build_set_up_venv(
         build: Build,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]],
+        tmp_file: Callable[[str, str | None], list[str]],
         py: str
     ) -> None:
     """
@@ -217,8 +214,7 @@ def test_build_set_up_venv(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     :param py: Relative path to python executable
     :type py: str
     """
@@ -243,7 +239,7 @@ def test_build_clean(build: Build) -> None:
 @mark.order(4)
 def test_build_move_app(
         build: Build,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]]
+        tmp_file: Callable[[str, str | None], list[str]]
     ) -> None:
     """
     Test `_move_app` method
@@ -251,8 +247,7 @@ def test_build_move_app(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     """
     _, p = tmp_file(path="tmp.txt")
     assert build._move_app(p) == 0

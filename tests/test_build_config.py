@@ -86,9 +86,9 @@ def test_build_config_get_config_from_argv(build_config: BuildConfig) -> None:
 )
 def test_build_config_validate_target(
         build_config: BuildConfig,
-        tmp_file: Callable[[str, str | None], tuple[str, str | None]],
+        tmp_file: Callable[[str, str | None], list[str]],
         target: str,
-        code: str
+        code: int
     ) -> None:
     """
     Test `_validate_target` method
@@ -96,8 +96,7 @@ def test_build_config_validate_target(
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, Optional[str]], Tuple[str,
-        Optional[str]]]
+    :type tmp_file: Callable[[str, str | None], list[str]]
     :param target: Target filename
     :type target: str
     :param code: Return code
@@ -122,7 +121,7 @@ def test_build_config_validate_target(
 def test_build_config_handle_target(
         build_config: BuildConfig,
         target: list[str],
-        output: tuple[str, str]
+        output: tuple[str, list[str]]
     ) -> None:
     """
     Test `_handle_target` method
@@ -132,7 +131,7 @@ def test_build_config_handle_target(
     :param target: List of targets
     :type target: list[str]
     :param output: Expected output
-    :type output: tuple[str, str]
+    :type output: tuple[str, list[str]]
     """
     input_cfg = {"TARGET": target, "PYI_ARGS": []}
     output_cfg = {"TARGET": output[0], "PYI_ARGS": output[1]}
@@ -210,8 +209,8 @@ def test_build_config_get_config(
         build_config: BuildConfig,
         monkeypatch: MonkeyPatch,
         attr: str,
-        val: str | bool,
-        syst: str
+        val: str | bool | list,
+        syst: str | None
     ) -> None:
     """
     Test `get_config` method
@@ -223,9 +222,9 @@ def test_build_config_get_config(
     :param attr: Attribute
     :type attr: str
     :param val: Attribute value
-    :type val: str | bool
+    :type val: str | bool | list
     :param syst: System OS
-    :type syst: str
+    :type syst: str | None
     """
     with monkeypatch.context() as m:
         m.delitem(environ, "ENV_FILE", raising=False)

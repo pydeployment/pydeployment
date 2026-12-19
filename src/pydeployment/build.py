@@ -105,7 +105,8 @@ class Build:
 
     def calc_dir_size(self, path: str) -> int:
         """
-        Calculate the size in kilobytes of the directory at `path`
+        Calculate the size in kilobytes of the directory at `path`,
+        with a floor of 1024 if calculated amount is smaller
 
         :param path: Path to directory
         :type path: str

@@ -162,8 +162,6 @@ class BuildConfig:
         1. The environment file
         2. Command line arguments
 
-        :param system: Name of system OS (Linux, Darwin, or Windows)
-        :type system: str
         :param skip_validation: Skip file validation
         :type skip_validation: bool
         :return: Build configuration or return code

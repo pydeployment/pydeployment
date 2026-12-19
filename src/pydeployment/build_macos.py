@@ -12,7 +12,7 @@ class BuildMacos(Build):
     """
     macOS build class
 
-    :param config: Configuration dictionary
+    :param config: Configuration
     :type config: argparse.Namespace
     """
     def __init__(self, config: Namespace) -> None:
@@ -90,7 +90,7 @@ class BuildMacos(Build):
 
         :param appdir: Path to app bundle
         :type appdir: str
-        :return: Path to built DMG
+        :return: Package filename
         :rtype: str
         """
         package = f"{self.package}.dmg"

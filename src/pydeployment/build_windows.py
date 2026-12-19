@@ -10,7 +10,7 @@ class BuildWindows(Build):
     """
     Windows build class
 
-    :param config: Configuration dictionary
+    :param config: Configuration
     :type config: argparse.Namespace
     """
     def __init__(self, config: Namespace) -> None:

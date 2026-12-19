@@ -12,7 +12,7 @@ class BuildLinux(Build):
     """
     Linux build class
 
-    :param config: Configuration dictionary
+    :param config: Configuration
     :type config: argparse.Namespace
     """
     def __init__(self, config: Namespace) -> None:
@@ -53,8 +53,9 @@ class BuildLinux(Build):
 
     def _make_desktop_file(self, appdir: str, apprun: str) -> int:
         """
-        Make a desktop file at destination `appdir` including all
-        environment variables from `KEYS` which are set
+        Make a desktop file at destination `appdir` from the values set
+        in config, with the default values in `KEYS` replacing
+        essential values where missing
 
         :param appdir: Path to app directory
         :type appdir: str
