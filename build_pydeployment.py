@@ -62,7 +62,7 @@ class BuildPyDeployment:
         Run a command
 
         :param cmd: Command to run
-        :type cmd: str
+        :type cmd: list[str]
         :return: Return code
         :rtype: int
         """
