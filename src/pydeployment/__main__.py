@@ -20,12 +20,12 @@ def main() -> int:
     if isinstance(config, int):
         return config
     match system_:
-        case "Linux":
-            build = BuildLinux(config)
         case "Darwin":
             build = BuildMacos(config)
         case "Windows":
             build = BuildWindows(config)
+        case _:
+            build = BuildLinux(config)
     return build.run()
 
 
