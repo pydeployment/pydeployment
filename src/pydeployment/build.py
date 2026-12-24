@@ -103,7 +103,8 @@ class Build:
         """
         return bool(hasattr(self.config, key) and getattr(self.config, key))
 
-    def calc_dir_size(self, path: str) -> int:
+    @staticmethod
+    def calc_dir_size(path: str) -> int:
         """
         Calculate the size in kilobytes of the directory at `path`,
         with a floor of 1024 if calculated amount is smaller
