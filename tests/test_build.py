@@ -98,8 +98,8 @@ def test_build_calc_dir_size(
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
-    d, _ = tmp_file()
-    assert isinstance(Build.calc_dir_size(d), int)
+    p = tmp_file()
+    assert isinstance(Build.calc_dir_size(p[0]), int)
 
 
 @mark.order(4)
@@ -216,8 +216,8 @@ def test_build_set_up_venv(
     :param py: Relative path to python executable
     :type py: str
     """
-    d, _ = tmp_file()
-    build.venv = d
+    p = tmp_file()
+    build.venv = p[0]
     build.py = join(build.venv, py)
     build._set_up_venv()
     assert exists(build.py) or exists(f"{build.py}.exe")
