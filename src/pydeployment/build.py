@@ -27,7 +27,7 @@ class Build:
         self.config = config
         self.logger = logger
         self.logger.setLevel(self.config.LOG)
-        self.dir = abspath(files(__package__))
+        self.dir = abspath(str(files(__package__)))
         self.arch = machine()
         if self.is_set("VENV"):
             self.venv = self.config.VENV
