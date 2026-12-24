@@ -315,6 +315,22 @@ class Build:
         self.logger.debug(f"Package moved to {path}")
         return 0
 
+    def make_app(self) -> str | int:
+        """
+        Method to be overwritten by subclass method
+
+        :rtype: str | int
+        """
+        pass
+
+    def make_arc(self) -> str | int:
+        """
+        Method to be overwritten by subclass method
+
+        :rtype: str | int
+        """
+        pass
+
     def run(self) -> int:
         """
         Build the package
