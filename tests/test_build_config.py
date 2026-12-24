@@ -1,10 +1,11 @@
-from collections.abc import Callable
 from os import environ
 
 from pytest import mark
 from _pytest.monkeypatch import MonkeyPatch
 
-from . import BuildConfig
+from pydeployment.build_config import BuildConfig
+
+from . import TmpFile
 
 
 @mark.order(3)
@@ -28,35 +29,29 @@ def test_build_config(build_config: BuildConfig) -> None:
     )
 )
 def test_build_config_is_set(
-        build_config: BuildConfig,
         key: str,
-        dict_: dict[str, object],
+        dict_: dict[str, str | list[str]],
         result: bool
     ) -> None:
     """
     Test `_is_set` method
 
-    :param build_config: Instance of BuildConfig for the system OS
-    :type build_config: pydeployment.build_config.BuildConfig
     :param key: Key
     :type key: str
     :param dict_: Dictionary
-    :type dict_: dict[str, object]
+    :type dict_: dict[str, str | list[str]]
     :param result: Expected result
     :type result: bool
     """
-    assert build_config._is_set(key, dict_) is result
+    assert BuildConfig._is_set(key, dict_) is result
 
 
 @mark.order(3)
-def test_build_config_get_config_from_env(build_config: BuildConfig) -> None:
+def test_build_config_get_config_from_env() -> None:
     """
     Test `_get_config_from_env` method
-
-    :param build_config: Instance of BuildConfig for the system OS
-    :type build_config: pydeployment.build_config.BuildConfig
     """
-    config = build_config._get_config_from_env()
+    config = BuildConfig._get_config_from_env()
     if "ENV_FILE" in environ.keys():
         assert config != {}
     else:
@@ -86,7 +81,7 @@ def test_build_config_get_config_from_argv(build_config: BuildConfig) -> None:
 )
 def test_build_config_validate_target(
         build_config: BuildConfig,
-        tmp_file: Callable[[str, str | None], list[str]],
+        tmp_file: TmpFile,
         target: str,
         code: int
     ) -> None:
@@ -96,7 +91,7 @@ def test_build_config_validate_target(
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     :param target: Target filename
     :type target: str
     :param code: Return code
@@ -119,15 +114,12 @@ def test_build_config_validate_target(
     )
 )
 def test_build_config_handle_target(
-        build_config: BuildConfig,
         target: list[str],
         output: tuple[str, list[str]]
     ) -> None:
     """
     Test `_handle_target` method
 
-    :param build_config: Instance of BuildConfig for the system OS
-    :type build_config: pydeployment.build_config.BuildConfig
     :param target: List of targets
     :type target: list[str]
     :param output: Expected output
@@ -135,7 +127,7 @@ def test_build_config_handle_target(
     """
     input_cfg = {"TARGET": target, "PYI_ARGS": []}
     output_cfg = {"TARGET": output[0], "PYI_ARGS": output[1]}
-    assert build_config._handle_target(input_cfg) == 0
+    assert BuildConfig._handle_target(input_cfg) == 0
     assert input_cfg == output_cfg
 
 
@@ -148,26 +140,24 @@ def test_build_config_handle_target(
     )
 )
 def test_build_config_handle_defaults(
-        build_config: BuildConfig,
         target: str,
         mode: str
     ) -> None:
     """
     Test `_handle_defaults` method
 
-    :param build_config: Instance of BuildConfig for the system OS
-    :type build_config: pydeployment.build_config.BuildConfig
     :param target: Target filename
     :type target: str
     :param mode: Build mode
     :type mode: str
     """
-    input = {"TARGET": target, "AUTHOR": target}
+    input_ = {"TARGET": target, "AUTHOR": target}
     output = {
-        **input, "MODE": mode, "FILENAME": "test", "ID": "id.not.found.test",
+        **input_, "MODE": mode, "FILENAME": "test", "ID": "id.not.found.test",
         "OUTDIR": "dist", "APPNAME": "test", "PUBLISHER": target
     }
-    assert build_config._handle_defaults(input) == 0
+    assert BuildConfig._handle_defaults(input_) == 0
+    assert input_ == output
 
 
 @mark.order(3)

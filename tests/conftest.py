@@ -3,11 +3,20 @@ from collections.abc import Callable, Iterator
 from logging import Logger
 from os import environ
 from os.path import abspath, exists
-from pathlib import PosixPath
 from platform import system
 
 from pytest import fixture
 from _pytest.monkeypatch import MonkeyPatch
+
+from pydeployment import PYEXE, run_command
+from pydeployment.arg_parser import ArgParser
+from pydeployment.build import Build
+from pydeployment.build_config import BuildConfig
+from pydeployment.build_linux import BuildLinux
+from pydeployment.build_macos import BuildMacos
+from pydeployment.build_windows import BuildWindows
+from pydeployment.logger import logger as logger_
+from pydeployment.__main__ import main as main_
 
 from . import *
 
@@ -48,9 +57,6 @@ def arg_parser() -> ArgParser:
     :rtype: pydeployment.arg_parser.ArgParser
     """
     parser = ArgParser()
-    parser._add_linux_args()
-    parser._add_macos_args()
-    parser._add_windows_args()
     return parser
 
 
@@ -66,42 +72,16 @@ def logger() -> Logger:
 
 
 @fixture
-def tmp_file(
-        tmp_path: PosixPath
-    ) -> Callable[[str, str | None], list[str]]:
+def tmp_file(tmp_path: PosixPath) -> TmpFile:
     """
     Fixture for a function to create a temporary directory and file
 
     :param tmp_path: Temporary path
     :type tmp_path: pathlib.PosixPath
     :return: Temporary file function
-    :rtype: Callable[[str, str | None], list[str]]
+    :rtype: TmpFile
     """
-    def file(
-            dir_: str="tmp",
-            path: str | None=None
-        ) -> list[str]:
-        """
-        Create a temporary directory and file
-
-        :param dir_: Directory name
-        :type dir_: str
-        :param path: File name
-        :type path: str | None
-        :return: List of file paths
-        :rtype: list[str]
-        """
-        d = tmp_path / dir_
-        d.mkdir()
-        vals = [str(d)]
-        if path:
-            p = d / path
-            p.write_text("print()", encoding="utf-8")
-            vals.append(str(p))
-        else:
-            vals.append(None)
-        return vals
-    return file
+    return TmpFile(tmp_path)
 
 
 @fixture
@@ -118,17 +98,17 @@ def build_config() -> BuildConfig:
 @fixture
 def config(
         build_config: BuildConfig,
-        tmp_file: Callable[[str, str | None], list[str]]
-    ) -> Namespace:
+        tmp_file: TmpFile
+    ) -> Namespace | int:
     """
     Fixture for a test build configuration
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     :return: Test configuration
-    :rtype: argparse.Namespace
+    :rtype: argparse.Namespace | int
     """
     d, p = tmp_file(dir_="app", path="app.py")
     vals = (

@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from glob import glob
 from os import mkdir
 from os.path import exists, join
@@ -7,7 +6,10 @@ from platform import system
 from pytest import mark
 from _pytest.monkeypatch import MonkeyPatch
 
-from . import BuildConfig, BuildMacos
+from pydeployment.build_config import BuildConfig
+from pydeployment.build_macos import BuildMacos
+
+from . import TmpFile
 
 macos = mark.skipif(system() != "Darwin", reason="System does not match.")
 
@@ -31,7 +33,7 @@ def test_build_macos(build_macos: BuildMacos) -> None:
 def test_build_macos_notarize_app(
         build_macos: BuildMacos,
         build_config: BuildConfig,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `_notarize_app` method
@@ -41,7 +43,7 @@ def test_build_macos_notarize_app(
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
     _, p = tmp_file(path="tmp.py")
     build_macos._set_up_venv()
@@ -60,7 +62,7 @@ def test_build_macos_notarize_app(
 @macos
 def test_build_macos_build_dmg(
         build_macos: BuildMacos,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `_build_dmg` method
@@ -68,7 +70,7 @@ def test_build_macos_build_dmg(
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
     # Create build directory for this test
     mkdir("build")
@@ -82,7 +84,7 @@ def test_build_macos_build_dmg(
 def test_build_macos_make_app_from_appdir(
         build_macos: BuildMacos,
         monkeypatch: MonkeyPatch,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `_make_app_from_appdir` method
@@ -92,11 +94,11 @@ def test_build_macos_make_app_from_appdir(
     :param monkeypatch: Monkeypatch fixture
     :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
     with monkeypatch.context() as m:
         # Delete `CERT` attribute to skip notarization step
-        m.delattr(build_macos.config, "CERT", raising=False)
+        m.delitem(build_macos.config.__dict__, "CERT", raising=False)
         # Create build directory for this test
         mkdir("build")
         d, _ = tmp_file(dir_="test", path="test")
@@ -107,18 +109,15 @@ def test_build_macos_make_app_from_appdir(
 @mark.order(6)
 @macos
 def test_build_macos_sub(
-        build_macos: BuildMacos,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `_sub` method
 
-    :param build_macos: Instance of BuildMacos
-    :type build_macos: pydeployment.build.BuildMacos
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
-    _, p = tmp_file(path="test.txt")
+    _, path = tmp_file(path="test.txt")
     def contents(p: str) -> str:
         """
         Given a filename, return the contents of the file as a string
@@ -132,9 +131,9 @@ def test_build_macos_sub(
             c = f.read()
             f.close()
         return c
-    before = contents(p)
-    build_macos._sub("[(]", "'test'", p)
-    after = contents(p)
+    before = contents(path)
+    BuildMacos._sub("[(]", "'test'", path)
+    after = contents(path)
     assert before != after
 
 
@@ -156,7 +155,7 @@ def test_build_macos_make_app(build_macos: BuildMacos) -> None:
 @macos
 def test_build_macos_make_arc_from_appdir(
         build_macos: BuildMacos,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `_make_arc_from_appdir` method
@@ -164,7 +163,7 @@ def test_build_macos_make_arc_from_appdir(
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
     d, _ = tmp_file(dir_="test", path="test")
     package = build_macos._make_arc_from_appdir(d)
