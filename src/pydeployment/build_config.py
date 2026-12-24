@@ -1,7 +1,6 @@
 from argparse import ArgumentError, Namespace
 from os import environ
 from os.path import basename, exists
-from shlex import split
 from sys import argv
 
 from dotenv import dotenv_values
@@ -24,7 +23,8 @@ class BuildConfig:
         self.logger = logger
         self.system = system
 
-    def _is_set(self, key: str, dict_: dict[str, object]) -> bool:
+    @staticmethod
+    def _is_set(key: str, dict_: dict) -> bool:
         """
         Check if a key `key` in the dictionary `dict_` exists and is
         not empty
@@ -32,44 +32,44 @@ class BuildConfig:
         :param key: Key to check
         :type key: str
         :param dict_: Dictionary in which to check the key
-        :type dict_: dict[str, object]
+        :type dict_: dict
         :return: True if a value in the dictionary exists and is not
             empty
         :rtype: bool
         """
         return not (key not in dict_.keys() or not dict_[key])
 
-    def _get_config_from_env(self) -> dict[str, object]:
+    @staticmethod
+    def _get_config_from_env() -> dict:
         """
         Get configuration from the environment file, either .env in the
         current working directory or the path specified in the
         `ENV_FILE` environment variable
 
         :return: Variables from environment file
-        :rtype: dict[str, object]
+        :rtype: dict
         """
-        if self._is_set("ENV_FILE", environ):
+        if BuildConfig._is_set("ENV_FILE", dict(environ)):
             env_file = environ["ENV_FILE"]
         else:
             env_file = ".env"
-        config = dotenv_values(env_file)
+        config: dict = dotenv_values(env_file)
         # Coerce target to a single-item list
-        if self._is_set("TARGET", config):
+        if (
+            BuildConfig._is_set("TARGET", config) and
+            type(config["TARGET"]) is str
+        ):
             config["TARGET"] = [config["TARGET"]]
-        # Coerce PyInstaller arguments from the env file into a list so
-        # they match what arrives from argv
-        if self._is_set("PYI_ARGS", config):
-            config["PYI_ARGS"] = split(config["PYI_ARGS"])
         return config
 
-    def _get_config_from_argv(self) -> dict[str, object]:
+    def _get_config_from_argv(self) -> dict[str, str | list[str]]:
         """
         Get configuration from command line arguments. Any parameters
         beyond the `--` marker are for PyInstaller to handle and are
         mapped to the `PYI_ARGS` key
 
         :return: Variables from command line
-        :rtype: dict[str, object]
+        :rtype: dict[str, str | list[str]]
         """
         parser = ArgParser(self.system)
         args = argv[1:]
@@ -81,17 +81,17 @@ class BuildConfig:
         config["PYI_ARGS"] = args[index + 1:]
         return config
 
-    def _validate_target(self, config: dict[str, object]) -> int:
+    def _validate_target(self, config: dict) -> int:
         """
         Validate the target files of the configuration
 
         :param config: Configuration dictionary
-        :type config: dict[str, object]
+        :type config: dict
         :return: Return code
         :rtype: int
         """
         try:
-            if not self._is_set("TARGET", config):
+            if not BuildConfig._is_set("TARGET", config):
                 raise ArgumentError(None, "Target not set")
             targets = config["TARGET"]
             for target in targets:
@@ -102,13 +102,14 @@ class BuildConfig:
             return 1
         return 0
 
-    def _handle_target(self, config: dict[str, object]) -> int:
+    @staticmethod
+    def _handle_target(config: dict) -> int:
         """
         Handle the target file by making the first argument the target
         and the rest as PyInstaller arguments
 
         :param config: Configuration dictionary
-        :type config: dict[str, object]
+        :type config: dict
         :return: Return code
         :rtype: int
         """
@@ -119,13 +120,14 @@ class BuildConfig:
             config["PYI_ARGS"] = args + config["PYI_ARGS"]
         return 0
 
-    def _handle_defaults(self, config: dict[str, object]) -> int:
+    @staticmethod
+    def _handle_defaults(config: dict) -> int:
         """
         Assign default values to config parameters based on the spec
         file
 
         :param config: Configuration dictionary
-        :type config: dict[str, object]
+        :type config: dict
         :return: Return code
         :rtype: int
         """
@@ -142,7 +144,7 @@ class BuildConfig:
             "OUTDIR": "dist"
         }
         for k, v in defaults.items():
-            if not self._is_set(k, config):
+            if not BuildConfig._is_set(k, config):
                 config[k] = v
         # Special cases for application name and publisher
         defaults = {
@@ -150,7 +152,7 @@ class BuildConfig:
             "PUBLISHER": "AUTHOR"
         }
         for k, v in defaults.items():
-            if not self._is_set(k, config):
+            if not BuildConfig._is_set(k, config):
                 config[k] = config[v]
         return 0
 
@@ -168,7 +170,7 @@ class BuildConfig:
         :rtype: argparse.Namespace | int
         """
         # Get configuration from environment file
-        env = self._get_config_from_env()
+        env = BuildConfig._get_config_from_env()
         # Get configuration from command line arguments
         args = self._get_config_from_argv()
         # Override values in env that are not empty in args
@@ -183,5 +185,5 @@ class BuildConfig:
         # Handle target file
         self._handle_target(config)
         # Handle defaults
-        self._handle_defaults(config)
+        BuildConfig._handle_defaults(config)
         return Namespace(**config)
