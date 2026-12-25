@@ -52,10 +52,33 @@ LONG_FLAGS = tuple(
 
 def _is_sensitive_flag(token: str) -> bool:
     """
-    Check whether a token names a sensitive flag. Matches an exact flag or
-    a long-option abbreviation of one, as accepted by argparse/PyInstaller.
-    Glued short flags (-Psecret) are deliberately not matched here; they
-    are handled separately.
+    Check whether a token names a sensitive flag. Called by
+    `redact_command` to decide whether a command-line token is a flag
+    whose value must be hidden.
+
+    A token is treated as sensitive when it matches one of the
+    following forms (`-O` stands for any single-letter sensitive flag,
+    `--option` for a long one):
+
+    `--option`    an entry of `SENSITIVE_FLAGS` matches exactly
+    `-O`          an entry of `SENSITIVE_FLAGS` matches exactly
+    `--opt`       a long option that is a prefix of an entry of
+                  `LONG_FLAGS`
+
+    Matching is case-sensitive, so `--Password` is not redacted. Prefix
+    matching only applies to long options: the token must start with
+    `--` and be longer than two characters, and it must be a prefix of
+    a sensitive long flag, as accepted by argparse and PyInstaller.
+    `--passw` therefore names `--password`, while an unrelated long
+    option such as `--config` is left alone. Short flags must match
+    exactly.
+
+    Glued short flags such as `-Psecret` are deliberately not matched
+    here, because the token then carries its value; `redact_command`
+    detects and masks that form separately. The token must also have
+    any `=value` part already removed before it is passed in, which is
+    what `redact_command` does with `partition("=")` before calling
+    this helper.
 
     :param token: Flag token (without any `=value` part)
     :type token: str
@@ -130,13 +153,17 @@ def redact_command(cmd: list) -> list[str]:
 
 def run_command(cmd: list[str], **kwargs: object) -> Iterator[str]:
     """
-    Runs cmd through subprocess.Popen with shell=False, stdout piped
-    and decoded as text, forwarding every keyword argument to Popen.
-    Yields each line of stdout as it is produced so callers can log
-    output incrementally. When the process ends the pipe is closed and,
-    if the exit status is non-zero, subprocess.CalledProcessError is
-    raised with the command redacted by redact_command so that secrets
-    never appear in the traceback or log.
+    Generator that runs `cmd` and yields its standard output line by
+    line.
+
+    `cmd` is launched through `subprocess.Popen` with `shell=False`,
+    stdout piped and opened in text mode, and every keyword argument in
+    `kwargs` is forwarded to `Popen`. Lines are yielded as they are
+    produced so callers can log build output incrementally; once the
+    process ends the pipe is closed and, if the exit status is
+    non-zero, `subprocess.CalledProcessError` is raised with the
+    command already passed through `redact_command` so that sensitive
+    argument values never reach logs or tracebacks.
 
     :param cmd: Command
     :type cmd: list[str]
