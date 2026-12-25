@@ -8,6 +8,57 @@ from _pytest.raises import RaisesExc
 
 @mark.order(0)
 @mark.parametrize(
+    "command,redacted",
+    (
+        (["--password", "-Pcorrecthorse"], ["--password", "***"]),
+        (
+            ["--password", "--apple-id", "alice@example.com"],
+            ["--password", "***", "***"]
+        ),
+        (
+            ["--password", "s", "--apple-id", "a", "--team-id", "t"],
+            ["--password", "***", "--apple-id", "***", "--team-id", "***"]
+        ),
+        (["-K", "--apple-id", "--team-id"], ["-K", "***", "***"]),
+        (["--password"], ["--password"]),
+        (["--password=secret"], ["--password=***"]),
+        (["-A=id"], ["-A=***"]),
+        (["-Ccert"], ["-C***"]),
+        (["-T", "team"], ["-T", "***"]),
+        (["-Path", "x"], ["-P***", "x"]),
+        (["--passw=secret"], ["--passw=***"]),
+        (["--passw", "secret"], ["--passw", "***"]),
+        (["--codesign-id", "Developer ID"], ["--codesign-id", "***"]),
+        (["--Password", "x"], ["--Password", "x"]),
+        (["--config", "x"], ["--config", "x"]),
+        (["--p", "x"], ["--p", "***"])
+    )
+)
+def test_redact_command(
+    redact_cmd: Callable[[list], list[str]],
+    command: list[str],
+    redacted: list[str]
+) -> None:
+    """
+    Test `redact_command` function
+
+    :param redact_cmd: Redact command function
+    :type redact_cmd: Callable[[list], list[str]]
+    :param command: Command
+    :type command: list[str]
+    :param redacted: Expected redacted command
+    :type redacted: list[str]
+    """
+    # Copy the command list
+    original = list(command)
+    # Check that the command is properly redacted
+    assert redact_cmd(command) == redacted
+    # Check that the function does not mutate the actual command
+    assert command == original
+
+
+@mark.order(0)
+@mark.parametrize(
     "command,output,exception",
     (
         (["echo", "test"], "test\n", does_not_raise()),

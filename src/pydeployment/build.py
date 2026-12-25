@@ -9,7 +9,10 @@ from shutil import Error as ShutilError, move, rmtree
 from stat import S_IWUSR
 from venv import create
 
-from . import DISPLAY_ORDER, PYEXE, PYI_VERSION, run_command
+from . import (
+    DISPLAY_ORDER, PYEXE, PYI_VERSION, SENSITIVE_KEYS, redact_command,
+    run_command
+)
 from .logger import logger
 
 
@@ -138,7 +141,7 @@ class Build:
         :return: Command output
         :rtype: str
         """
-        self.logger.debug(str(cmd))
+        self.logger.debug(f"Command: {redact_command(cmd)}")
         output = ""
         for line in run_command(cmd, **kwargs):
             output += line
@@ -207,7 +210,11 @@ class Build:
         """
         cfg = vars(self.config)
         display = {
-            k: cfg[k] for k in DISPLAY_ORDER if k in cfg.keys() and cfg[k]
+            k: "***" if k in SENSITIVE_KEYS
+            else redact_command(cfg[k])
+            if k == "PYI_ARGS" and isinstance(cfg[k], list)
+            else cfg[k]
+            for k in DISPLAY_ORDER if k in cfg and cfg[k]
         }
         options = "OPTIONS:\n{\n"
         options += "".join(f"\t{k}: {v}\n" for k, v in display.items())

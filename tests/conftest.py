@@ -8,7 +8,7 @@ from platform import system
 from pytest import fixture
 from _pytest.monkeypatch import MonkeyPatch
 
-from pydeployment import PYEXE, run_command
+from pydeployment import PYEXE, redact_command, run_command
 from pydeployment.arg_parser import ArgParser
 from pydeployment.build import Build
 from pydeployment.build_config import BuildConfig
@@ -35,6 +35,17 @@ def change_test_dir(tmp_path: PosixPath, monkeypatch: MonkeyPatch) -> None:
     if exists(".env"):
         environ["ENV_FILE"] = abspath(".env")
     monkeypatch.chdir(tmp_path)
+
+
+@fixture
+def redact_cmd() -> Callable[[list], list[str]]:
+    """
+    Fixture for the redact command function
+
+    :return: Redact command function
+    :rtype: Callable[[list], list[str]]
+    """
+    return redact_command
 
 
 @fixture
