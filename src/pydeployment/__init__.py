@@ -71,7 +71,7 @@ def _is_sensitive_flag(token: str) -> bool:
     )
 
 
-def redact_command(cmd: list[object]) -> list[str]:
+def redact_command(cmd: list) -> list[str]:
     """
     Redact sensitive values from a command line. The value of any flag
     listed in `SENSITIVE_FLAGS` is replaced with `***`. The following
@@ -96,7 +96,7 @@ def redact_command(cmd: list[object]) -> list[str]:
     list is not modified; a redacted copy is returned.
 
     :param cmd: Command
-    :type cmd: list[object]
+    :type cmd: list
     :return: Redacted copy of the command
     :rtype: list[str]
     """
