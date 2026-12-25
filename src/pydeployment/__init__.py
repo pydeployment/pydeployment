@@ -71,7 +71,7 @@ def _is_sensitive_flag(token: str) -> bool:
     )
 
 
-def redact_command(cmd: list[object]) -> list[str]:
+def redact_command(cmd: list) -> list[str]:
     """
     Redact sensitive values from a command line. The value of any flag
     listed in `SENSITIVE_FLAGS` is replaced with `***`. The following
@@ -96,7 +96,7 @@ def redact_command(cmd: list[object]) -> list[str]:
     list is not modified; a redacted copy is returned.
 
     :param cmd: Command
-    :type cmd: list[object]
+    :type cmd: list
     :return: Redacted copy of the command
     :rtype: list[str]
     """
@@ -130,7 +130,13 @@ def redact_command(cmd: list[object]) -> list[str]:
 
 def run_command(cmd: list[str], **kwargs: object) -> Iterator[str]:
     """
-    Generator function yielding command outputs
+    Runs cmd through subprocess.Popen with shell=False, stdout piped
+    and decoded as text, forwarding every keyword argument to Popen.
+    Yields each line of stdout as it is produced so callers can log
+    output incrementally. When the process ends the pipe is closed and,
+    if the exit status is non-zero, subprocess.CalledProcessError is
+    raised with the command redacted by redact_command so that secrets
+    never appear in the traceback or log.
 
     :param cmd: Command
     :type cmd: list[str]
