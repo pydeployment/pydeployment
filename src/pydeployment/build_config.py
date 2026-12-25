@@ -54,6 +54,9 @@ class BuildConfig:
         else:
             env_file = ".env"
         config: dict = dotenv_values(env_file)
+        # Remove `PYI_ARGS` if it exists; This option is not supported to
+        # avoid needing to parse a string for arguments
+        config.pop("PYI_ARGS", None)
         # Coerce target to a single-item list
         if (
             BuildConfig._is_set("TARGET", config) and

@@ -53,7 +53,7 @@ class BuildMacos(Build):
             None
         )
         if self.is_set("KEYC"):
-            self.logger.info(f"Using keychain profile: {self.config.KEYC}")
+            self.logger.info("Using keychain profile: ***")
             self.run_command(
                 [
                     "xcrun", "notarytool", "submit", zip_,
@@ -64,7 +64,7 @@ class BuildMacos(Build):
         elif all((
             self.is_set("APID"), self.is_set("TMID"), self.is_set("PASS")
         )):
-            self.logger.info(f"Using Apple ID: {self.config.APID}")
+            self.logger.info("Using Apple ID: ***")
             self.run_command(
                 [
                     "xcrun", "notarytool", "submit", zip_,
