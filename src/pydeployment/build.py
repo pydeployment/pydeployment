@@ -27,7 +27,7 @@ class Build:
         self.config = config
         self.logger = logger
         self.logger.setLevel(self.config.LOG)
-        self.dir = abspath(files(__package__))
+        self.dir = abspath(str(files(__package__)))
         self.arch = machine()
         if self.is_set("VENV"):
             self.venv = self.config.VENV
@@ -103,7 +103,8 @@ class Build:
         """
         return bool(hasattr(self.config, key) and getattr(self.config, key))
 
-    def calc_dir_size(self, path: str) -> int:
+    @staticmethod
+    def calc_dir_size(path: str) -> int:
         """
         Calculate the size in kilobytes of the directory at `path`,
         with a floor of 1024 if calculated amount is smaller
@@ -137,7 +138,7 @@ class Build:
         :return: Command output
         :rtype: str
         """
-        self.logger.debug(f"Command: " + " ".join(cmd))
+        self.logger.debug(str(cmd))
         output = ""
         for line in run_command(cmd, **kwargs):
             output += line
@@ -313,6 +314,22 @@ class Build:
             return 1
         self.logger.debug(f"Package moved to {path}")
         return 0
+
+    def make_app(self) -> str | int:
+        """
+        Method to be overwritten by subclass method
+
+        :rtype: str | int
+        """
+        pass
+
+    def make_arc(self) -> str | int:
+        """
+        Method to be overwritten by subclass method
+
+        :rtype: str | int
+        """
+        pass
 
     def run(self) -> int:
         """

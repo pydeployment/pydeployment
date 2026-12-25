@@ -1,11 +1,12 @@
-from collections.abc import Callable
 from os import mkdir
 from os.path import exists
 from platform import system
 
 from pytest import mark
 
-from . import BuildWindows
+from pydeployment.build_windows import BuildWindows
+
+from . import TmpFile
 
 windows = mark.skipif(system() != "Windows", reason="System does not match.")
 
@@ -39,7 +40,7 @@ def test_build_windows_get_makensis(build_windows: BuildWindows) -> None:
 @windows
 def test_build_windows_make_app_from_appdir(
         build_windows: BuildWindows,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `_make_app_from_appdir` method
@@ -47,7 +48,7 @@ def test_build_windows_make_app_from_appdir(
     :param build_windows: Instance of BuildWindows
     :type build_windows: pydeployment.build.BuildWindows
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
     # Create build directory for this test
     mkdir("build")
@@ -74,7 +75,7 @@ def test_build_windows_make_app(build_windows: BuildWindows) -> None:
 @windows
 def test_build_windows_make_arc_from_appdir(
         build_windows: BuildWindows,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `_make_arc_from_appdir` method
@@ -82,7 +83,7 @@ def test_build_windows_make_arc_from_appdir(
     :param build_windows: Instance of BuildWindows
     :type build_windows: pydeployment.build.BuildWindows
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
     d, _ = tmp_file(dir_="test", path="test")
     package = build_windows._make_arc_from_appdir(d)

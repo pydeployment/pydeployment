@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pytest import mark
 from _pytest.monkeypatch import MonkeyPatch
 
-from . import BuildConfig
+from pydeployment.build_config import BuildConfig
 
 
 @mark.order(-1)
@@ -28,5 +28,5 @@ def test_main(
     """
     with monkeypatch.context() as m:
         m.setattr(mock_build_config, "get_config", lambda _: config)
-        m.delattr(config, "CERT", raising=False)
+        m.delitem(config.__dict__, "CERT", raising=False)
         assert main() == 0

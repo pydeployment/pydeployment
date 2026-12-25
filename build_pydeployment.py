@@ -16,13 +16,14 @@ class BuildPyDeployment:
         """
         Constructor
         """
-        parser = self._set_up_parser()
+        parser = BuildPyDeployment._set_up_parser()
         self.args = parser.parse_args()
         self.logger = logger
         self.logger.setLevel(self.args.LOG)
         self.srcdir = dirname(__file__)
 
-    def _set_up_parser(self) -> ArgumentParser:
+    @staticmethod
+    def _set_up_parser() -> ArgumentParser:
         """
         Set up argument parser
         
@@ -66,7 +67,7 @@ class BuildPyDeployment:
         :return: Return code
         :rtype: int
         """
-        self.logger.debug(f"Command: " + " ".join(cmd))
+        self.logger.debug(str(cmd))
         for line in run_command(cmd):
             self.logger.info(line.rstrip())
         return 0

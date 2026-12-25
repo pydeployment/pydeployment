@@ -23,7 +23,7 @@ these options.
 | `--author` | `AUTHOR` | text | Author. | None |
 | `--publisher` | `PUBLISHER` | text | Publisher. | The value of `AUTHOR` |
 | `-d`, `--description` | `DESCRIPTION` | text | Application description. | None |
-| `--pyi-version` | `PYI_VERSION` | text | PyInstaller version to be used. | The latest version of PyInstaller |
+| `--pyi-version` | `PYI_VERSION` | text | PyInstaller version to be used. | The pinned version of PyInstaller |
 | `-i`, `--icon` | `ICON` | path | Path to icon file. | Path to the PyDeployment logo |
 | `-l`, `--license` | `LICENSE` | path | Path to license file. | Path pointing to a single-line temporary text file with the content: `'Copyright (c) '` + the value of `AUTHOR` |
 | `-o`, `--outdir` | `OUTDIR` | path | Path to output directory. | `'dist'` |

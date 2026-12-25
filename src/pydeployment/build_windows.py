@@ -76,7 +76,7 @@ class BuildWindows(Build):
             "DESCRIPTION": self.config.DESCRIPTION,
             "ICON": basename(self.config.ICON),
             "LICENSE": "LICENSE.txt" if self.is_set("LICENSE") else None,
-            "INSTALLSIZE": self.calc_dir_size(appdir),
+            "INSTALLSIZE": Build.calc_dir_size(appdir),
             "ARCH": self.arch
         }
         for k, v in nsis_params.items():

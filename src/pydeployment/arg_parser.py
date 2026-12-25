@@ -160,6 +160,11 @@ class ArgParser(ArgumentParser):
                 self._add_macos_args()
             case "Windows":
                 self._add_windows_args()
+            case _:
+                # Add all arguments for testing
+                self._add_linux_args()
+                self._add_macos_args()
+                self._add_windows_args()
 
     def _add_linux_args(self) -> None:
         """

@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from contextlib import nullcontext as does_not_raise
 from os.path import exists, join
 from platform import machine, python_compiler
@@ -7,7 +6,9 @@ from pytest import mark, raises
 from _pytest.capture import CaptureFixture
 from _pytest.raises import RaisesExc
 
-from . import Build
+from pydeployment.build import Build
+
+from . import TmpFile
 
 
 @mark.order(4)
@@ -89,19 +90,16 @@ def test_build_is_set(build: Build) -> None:
 
 @mark.order(4)
 def test_build_calc_dir_size(
-        build: Build,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `calc_dir_size` method
 
-    :param build: Instance of Build
-    :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
-    d, _ = tmp_file()
-    assert isinstance(build.calc_dir_size(d), int)
+    p = tmp_file()
+    assert isinstance(Build.calc_dir_size(p[0]), int)
 
 
 @mark.order(4)
@@ -139,7 +137,7 @@ def test_build_run_command(
 @mark.order(4)
 def test_build_run_pyinstaller(
         build: Build,
-        tmp_file: Callable[[str, str | None], list[str]],
+        tmp_file: TmpFile,
         capfd: CaptureFixture
     ) -> None:
     """
@@ -148,7 +146,7 @@ def test_build_run_pyinstaller(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     :param capfd: Capture fixture
     :type capfd: _pytest.capture.CaptureFixture
     """
@@ -163,7 +161,7 @@ def test_build_run_pyinstaller(
 @mark.order(4)
 def test_build_validate_paths(
         build: Build,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `_validate_paths` method
@@ -171,10 +169,10 @@ def test_build_validate_paths(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
     _, p = tmp_file(path="tmp.txt")
-    build.LICENSE = p
+    build.config.LICENSE = p
     assert build._validate_paths() == 0
 
 
@@ -205,7 +203,7 @@ def test_build_confirm_delete_dirs(build: Build) -> None:
 @mark.order(4)
 def test_build_set_up_venv(
         build: Build,
-        tmp_file: Callable[[str, str | None], list[str]],
+        tmp_file: TmpFile,
         py: str
     ) -> None:
     """
@@ -214,12 +212,12 @@ def test_build_set_up_venv(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     :param py: Relative path to python executable
     :type py: str
     """
-    d, _ = tmp_file()
-    build.venv = d
+    p = tmp_file()
+    build.venv = p[0]
     build.py = join(build.venv, py)
     build._set_up_venv()
     assert exists(build.py) or exists(f"{build.py}.exe")
@@ -239,7 +237,7 @@ def test_build_clean(build: Build) -> None:
 @mark.order(4)
 def test_build_move_app(
         build: Build,
-        tmp_file: Callable[[str, str | None], list[str]]
+        tmp_file: TmpFile
     ) -> None:
     """
     Test `_move_app` method
@@ -247,7 +245,7 @@ def test_build_move_app(
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
-    :type tmp_file: Callable[[str, str | None], list[str]]
+    :type tmp_file: TmpFile
     """
     _, p = tmp_file(path="tmp.txt")
     assert build._move_app(p) == 0

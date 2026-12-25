@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pydeployment"
-dynamic = ["version", "dependencies"]
+dynamic = ["version", "dependencies", "optional-dependencies"]
 authors = [
     {name = "Zev Lee", email = "60147316+zevlee@users.noreply.github.com"},
 ]
@@ -27,6 +27,10 @@ where = ["src"]
 [tool.setuptools.dynamic]
 version = {attr = "pydeployment.__version__"}
 dependencies = {file = "requirements.txt"}
+
+[tool.setuptools.dynamic.optional-dependencies]
+test = {file = "requirements_pytest.txt"}
+docs = {file = "requirements_mkdocs.txt"}
 
 [project.scripts]
 pydeploy = "pydeployment.__main__:main"

@@ -47,16 +47,16 @@ class BuildMacos(Build):
         :rtype: int
         """
         self.logger.info(f"Notarizing: {basename(appdir)}")
-        zip = f"{self.package}.zip"
+        zip_ = f"{self.package}.zip"
         self.run_command(
-            ["ditto", "-ck", "--sequesterRsrc", "--keepParent", appdir, zip],
+            ["ditto", "-ck", "--sequesterRsrc", "--keepParent", appdir, zip_],
             None
         )
         if self.is_set("KEYC"):
             self.logger.info(f"Using keychain profile: {self.config.KEYC}")
             self.run_command(
                 [
-                    "xcrun", "notarytool", "submit", zip,
+                    "xcrun", "notarytool", "submit", zip_,
                     "--keychain-profile", self.config.KEYC, "--wait"
                 ],
                 self.logger.info
@@ -67,7 +67,7 @@ class BuildMacos(Build):
             self.logger.info(f"Using Apple ID: {self.config.APID}")
             self.run_command(
                 [
-                    "xcrun", "notarytool", "submit", zip,
+                    "xcrun", "notarytool", "submit", zip_,
                     "--apple-id", self.config.APID,
                     "--team-id", self.config.TMID,
                     "--password", self.config.PASS,
@@ -99,7 +99,7 @@ class BuildMacos(Build):
         dmg = join("build", "build.dmg")
         self.run_command(
             [
-                "hdiutil", "create", "-size", f"{self.calc_dir_size(appdir)}k",
+                "hdiutil", "create", "-size", f"{Build.calc_dir_size(appdir)}k",
                 "-fs", "HFS+", "-volname", self.config.APPNAME, "-o", dmg
             ],
             self.logger.info
@@ -160,7 +160,8 @@ class BuildMacos(Build):
         self.logger.debug(f"Packaged app: {package}")
         return package
 
-    def _sub(self, pattern: str, repl: str, path: str) -> int:
+    @staticmethod
+    def _sub(pattern: str, repl: str, path: str) -> int:
         """
         Replace all text matching everything after `pattern` but before
         a comma, close parenthesis, or new line with `repl` for the file
@@ -199,15 +200,15 @@ class BuildMacos(Build):
                 f"{basename_spec}~.spec"
             )
             copy(self.config.TARGET, build_spec)
-            self._sub("version=", f"'{self.config.VERSION}'", build_spec)
+            BuildMacos._sub("version=", f"'{self.config.VERSION}'", build_spec)
             if self.is_set("CERT"):
-                self._sub(
+                BuildMacos._sub(
                     "codesign_identity=", f"'{self.config.CERT}'", build_spec
                 )
-            self._sub(
+            BuildMacos._sub(
                 "entitlements_file=", f"'{self.config.ENTI}'", build_spec
             )
-            self._sub(
+            BuildMacos._sub(
                 "bundle_identifier=", f"'{self.config.ID}'", build_spec
             )
             self.run_pyinstaller(build_spec)

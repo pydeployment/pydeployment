@@ -4,10 +4,11 @@ from platform import python_compiler
 from subprocess import CalledProcessError, PIPE, Popen
 
 # PyDeployment version
-__version__ = "1.3.20"
+__version__ = "1.4.0"
 # Default version of PyInstaller. Can be set to a specific value if
-# PyDeployment breaks using a future version
-PYI_VERSION = None
+# PyDeployment breaks using a future version. When set to None, the
+# latest version of PyInstaller is used.
+PYI_VERSION = "6.22.3"
 # Python executable path
 if python_compiler()[:3] == "MSC":
     PYEXE = join("Scripts", "python")
