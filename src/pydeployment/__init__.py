@@ -130,7 +130,13 @@ def redact_command(cmd: list[object]) -> list[str]:
 
 def run_command(cmd: list[str], **kwargs: object) -> Iterator[str]:
     """
-    Generator function yielding command outputs
+    Runs cmd through subprocess.Popen with shell=False, stdout piped
+    and decoded as text, forwarding every keyword argument to Popen.
+    Yields each line of stdout as it is produced so callers can log
+    output incrementally. When the process ends the pipe is closed and,
+    if the exit status is non-zero, subprocess.CalledProcessError is
+    raised with the command redacted by redact_command so that secrets
+    never appear in the traceback or log.
 
     :param cmd: Command
     :type cmd: list[str]
