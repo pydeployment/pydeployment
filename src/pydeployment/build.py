@@ -138,7 +138,7 @@ class Build:
         :return: Command output
         :rtype: str
         """
-        self.logger.debug(f"Command: " + " ".join(cmd))
+        self.logger.debug(str(cmd))
         output = ""
         for line in run_command(cmd, **kwargs):
             output += line

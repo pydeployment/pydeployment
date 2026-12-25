@@ -67,7 +67,7 @@ class BuildPyDeployment:
         :return: Return code
         :rtype: int
         """
-        self.logger.debug(f"Command: " + " ".join(cmd))
+        self.logger.debug(str(cmd))
         for line in run_command(cmd):
             self.logger.info(line.rstrip())
         return 0
