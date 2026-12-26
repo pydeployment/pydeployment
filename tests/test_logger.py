@@ -6,7 +6,11 @@ from pytest import mark
 @mark.order(2)
 def test_logger(logger: Logger) -> None:
     """
-    Test the build logger
+    Checks the configuration of the shared PyDeployment logger.
+
+    The logger must be named `PyDeployment`, report the effective level
+    `INFO`, use a `StreamHandler` as its first handler, and format
+    messages as `%(name)s: %(levelname)s: %(message)s`.
 
     :param logger: Build logger
     :type logger: logging.Logger
