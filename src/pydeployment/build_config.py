@@ -11,14 +11,31 @@ from .logger import logger
 
 class BuildConfig:
     """
-    Class to parse build configuration arguments
+    Collects the complete build configuration for a single run.
 
-    :param system: Name of system OS (Linux, Darwin, or Windows)
+    Values are read from the environment file and from the command
+    line, merged so that explicit command-line values take precedence,
+    checked so that every requested target file exists, split into the
+    target and trailing PyInstaller arguments, and completed with
+    derived defaults such as `MODE`, `FILENAME`, `ID` and `OUTDIR`.
+    `system` is remembered so that `ArgParser` only registers the
+    options valid on that platform.
+
+    :param system: Name of system OS (`Linux`, `Darwin`, or `Windows`)
     :type system: str
     """
     def __init__(self, system: str) -> None:
         """
-        Constructor
+        Stores the shared package logger and the operating-system name
+        reported by `platform.system`.
+
+        The system name is later handed to `ArgParser` from
+        `_get_config_from_argv`, so only the command-line options that
+        make sense on the current platform are accepted.
+
+        :param system: Name of system OS (`Linux`, `Darwin`, or
+            `Windows`)
+        :type system: str
         """
         self.logger = logger
         self.system = system
@@ -42,11 +59,19 @@ class BuildConfig:
     @staticmethod
     def _get_config_from_env() -> dict:
         """
-        Get configuration from the environment file, either .env in the
-        current working directory or the path specified in the
-        `ENV_FILE` environment variable
+        Loads variables from the environment file using
+        `dotenv_values`.
 
-        :return: Variables from environment file
+        The file read is the path in the `ENV_FILE` environment
+        variable when that variable is set, otherwise `.env` in the
+        current working directory. Any `PYI_ARGS` entry is dropped,
+        because PyInstaller arguments are not supported in the env file
+        (the string would have to be parsed into a list). A string
+        `TARGET` value is wrapped in a one-element list so the rest of
+        the configuration code can always treat targets as a sequence.
+
+        :return: Variables from environment file, or an empty
+            dictionary when the file does not exist
         :rtype: dict
         """
         if BuildConfig._is_set("ENV_FILE", dict(environ)):
@@ -67,9 +92,15 @@ class BuildConfig:
 
     def _get_config_from_argv(self) -> dict[str, str | list[str]]:
         """
-        Get configuration from command line arguments. Any parameters
-        beyond the `--` marker are for PyInstaller to handle and are
-        mapped to the `PYI_ARGS` key
+        Parses `sys.argv[1:]` with an `ArgParser` built for
+        `self.system`.
+
+        Everything before a literal `--` marker is parsed as
+        PyDeployment options and turned into a dictionary with `vars`;
+        everything after the marker is collected verbatim into
+        `PYI_ARGS` so it can be appended to the PyInstaller command
+        line unchanged. `PYI_ARGS` is an empty list when no marker is
+        present.
 
         :return: Variables from command line
         :rtype: dict[str, str | list[str]]
@@ -86,7 +117,13 @@ class BuildConfig:
 
     def _validate_target(self, config: dict) -> int:
         """
-        Validate the target files of the configuration
+        Verifies that the configuration names a target and that every
+        target listed in `TARGET` exists on disk.
+
+        An `ArgumentError` is raised for a missing target value or for
+        a file that does not exist, the error is logged through the
+        package logger and `1` is returned. Returns `0` when all
+        targets are usable.
 
         :param config: Configuration dictionary
         :type config: dict
@@ -99,7 +136,9 @@ class BuildConfig:
             targets = config["TARGET"]
             for target in targets:
                 if not exists(target):
-                    raise ArgumentError(None, f"Target '{target}' not found")
+                    raise ArgumentError(
+                        None, f"Target '{target}' not found"
+                    )
         except ArgumentError as e:
             self.logger.error(e)
             return 1
@@ -108,8 +147,13 @@ class BuildConfig:
     @staticmethod
     def _handle_target(config: dict) -> int:
         """
-        Handle the target file by making the first argument the target
-        and the rest as PyInstaller arguments
+        Normalizes the `TARGET` list so that
+        `pydeploy app.py --windowed` behaves as expected.
+
+        The first entry becomes the single `TARGET` value while any
+        further entries are treated as PyInstaller arguments and
+        prepended to the existing `PYI_ARGS` list. `config` is modified
+        in place and `0` is returned.
 
         :param config: Configuration dictionary
         :type config: dict
@@ -126,8 +170,15 @@ class BuildConfig:
     @staticmethod
     def _handle_defaults(config: dict) -> int:
         """
-        Assign default values to config parameters based on the spec
-        file
+        Fills in the values that can be derived from the target file
+        name.
+
+        `MODE` is set to `SPEC` for a `.spec` target and to `PY`
+        otherwise, `FILENAME` is taken from the target basename, and
+        `ID` (`id.not.found.<filename>`) and `OUTDIR` (`dist`) are
+        supplied only when they are missing or empty. `APPNAME` falls
+        back to `FILENAME` and `PUBLISHER` to `AUTHOR`. `config` is
+        modified in place and `0` is returned.
 
         :param config: Configuration dictionary
         :type config: dict
@@ -161,15 +212,19 @@ class BuildConfig:
 
     def get_config(self, skip_validation: bool=False) -> Namespace | int:
         """
-        Get the build configuration from various sources in order of
-        increasing precedence:
+        Produces the final build configuration from all sources.
 
-        1. The environment file
-        2. Command line arguments
+        The environment-file values are merged with the command-line
+        values, with a command-line value winning whenever it is
+        non-empty. Unless `skip_validation` is true the targets are
+        validated, then `_handle_target` splits the target from the
+        PyInstaller arguments and `_handle_defaults` applies the
+        derived defaults.
 
         :param skip_validation: Skip file validation
         :type skip_validation: bool
-        :return: Build configuration or return code
+        :return: Build configuration namespace, or the return code of a
+            failed validation
         :rtype: argparse.Namespace | int
         """
         # Get configuration from environment file
