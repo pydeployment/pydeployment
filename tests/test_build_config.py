@@ -11,7 +11,10 @@ from . import TmpFile
 @mark.order(3)
 def test_build_config(build_config: BuildConfig) -> None:
     """
-    Test BuildConfig constructor
+    Checks that the constructor records the host operating system.
+
+    `build_config.system` must be one of the systems PyDeployment
+    supports.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
@@ -34,7 +37,11 @@ def test_build_config_is_set(
         result: bool
     ) -> None:
     """
-    Test `_is_set` method
+    Checks `is_set` for present, empty and missing keys.
+
+    It must return `True` only when the key exists in the dictionary
+    with a truthy value, and `False` for a `None` value or a key that
+    is not present.
 
     :param key: Key
     :type key: str
@@ -49,7 +56,10 @@ def test_build_config_is_set(
 @mark.order(3)
 def test_build_config_get_config_from_env() -> None:
     """
-    Test `_get_config_from_env` method
+    Checks that `_get_config_from_env` reads the environment file.
+
+    When `ENV_FILE` is set the returned dictionary must not be empty,
+    and when it is unset the result must be an empty dictionary.
     """
     config = BuildConfig._get_config_from_env()
     if "ENV_FILE" in environ.keys():
@@ -61,7 +71,11 @@ def test_build_config_get_config_from_env() -> None:
 @mark.order(3)
 def test_build_config_get_config_from_argv(build_config: BuildConfig) -> None:
     """
-    Test `_get_config_from_argv` method
+    Checks that `_get_config_from_argv` parses the current process
+    arguments.
+
+    Ignoring the target, the only non-empty value must be the default
+    `LOG` level of `INFO`.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
@@ -86,7 +100,10 @@ def test_build_config_validate_target(
         code: int
     ) -> None:
     """
-    Test `_validate_target` method
+    Checks that `_validate_target` detects missing targets.
+
+    It must return `0` when `TARGET` points to an existing temporary
+    file and `1` when no target is configured.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
@@ -118,7 +135,12 @@ def test_build_config_handle_target(
         output: tuple[str, list[str]]
     ) -> None:
     """
-    Test `_handle_target` method
+    Checks that `_handle_target` splits the target from the PyInstaller
+    arguments.
+
+    `TARGET` must be reduced to its first element and the remaining
+    elements must be prepended to `PYI_ARGS`, both for a single target
+    and for several targets.
 
     :param target: List of targets
     :type target: list[str]
@@ -144,7 +166,11 @@ def test_build_config_handle_defaults(
         mode: str
     ) -> None:
     """
-    Test `_handle_defaults` method
+    Checks that `_handle_defaults` derives values from the target name.
+
+    `MODE` must become `SPEC` for a `.spec` target and `PY` for a `.py`
+    target, and `FILENAME`, `ID` and `OUTDIR` must be filled in from
+    the target.
 
     :param target: Target filename
     :type target: str
@@ -203,7 +229,13 @@ def test_build_config_get_config(
         syst: str | None
     ) -> None:
     """
-    Test `get_config` method
+    Checks that `get_config` returns the expected value for each
+    configuration attribute.
+
+    For every option, including the platform-specific ones, the
+    returned namespace must give `attr` the expected default or
+    configured value for the given system, with the environment file
+    and command line neutralized through `monkeypatch`.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
