@@ -78,7 +78,15 @@ def test_arg_parser(
         result: str | Ns
     ) -> None:
     """
-    Test ArgParser `parse_args` method
+    Checks that `ArgParser.parse_args` stores every option under the
+    expected attribute.
+
+    Each parametrized command line is parsed with the all-platform
+    parser: when `attr` is given, the parsed namespace must contain
+    that attribute with the expected value, and when `attr` is `None`
+    the captured output must contain the expected help, version or
+    error text. Both short and long spellings of each option are
+    covered, including the Linux, macOS and Windows specific flags.
 
     :param arg_parser: Instance of ArgParser with all possible options
     :type arg_parser: pydeployment.arg_parser.ArgParser
