@@ -8,14 +8,30 @@ from .build import Build
 
 class BuildWindows(Build):
     """
-    Windows build class
+    Windows implementation of `Build`.
+
+    PyInstaller's one-folder output is wrapped in an NSIS installer
+    using the bundled portable NSIS (`makensis.exe`) and the
+    `build.nsi` template, or a `.zip` archive is produced when
+    `ARCHIVE` mode is requested.
 
     :param config: Configuration
     :type config: argparse.Namespace
     """
     def __init__(self, config: Namespace) -> None:
         """
-        Constructor
+        Calls the base constructor and applies the Windows-specific
+        setup.
+
+        `self.dir` is pointed at the packaged `windows` resource
+        directory, `WINDOWS_`-prefixed configuration values are
+        applied, missing settings are defaulted to the bundled
+        `default.ico` icon, `build.nsi` template and `makensis.exe`
+        path, and the icon and windowed-mode options are added to
+        `PYI_ARGS` for script targets.
+
+        :param config: Configuration
+        :type config: argparse.Namespace
         """
         super().__init__(config=config)
         self.dir = join(self.dir, "windows")
@@ -37,7 +53,12 @@ class BuildWindows(Build):
 
     def _get_makensis(self) -> str:
         """
-        Get makensis
+        Returns the path of the `makensis.exe` binary shipped with
+        PyDeployment's portable NSIS.
+
+        The path is
+        `<dir>/windows/NSISPortable/App/NSIS/makensis.exe`,
+        where `<dir>` is the package directory.
 
         :return: Path to makensis
         :rtype: str
@@ -46,7 +67,12 @@ class BuildWindows(Build):
 
     def _make_app_from_appdir(self, appdir: str) -> str:
         """
-        Given an app directory `appdir`, make an installer
+        Compiles the NSIS installer for an application directory.
+
+        The configured NSIS template, the icon and the optional license
+        file are copied into `build`, `makensis` is run on the
+        template, and the resulting `.exe` is moved into the current
+        working directory and returned by name.
 
         :param appdir: Path to app directory
         :type appdir: str
@@ -97,7 +123,12 @@ class BuildWindows(Build):
 
     def make_app(self) -> str | int:
         """
-        Make an installer
+        Builds the Windows installer package.
+
+        PyInstaller is run on the configured target and the generated
+        `dist` directory is turned into an NSIS installer by
+        `_make_app_from_appdir`. A one-file executable produced by
+        PyInstaller is reported as an error with return code `1`.
 
         :return: Package filename or return code
         :rtype: str | int
@@ -114,7 +145,11 @@ class BuildWindows(Build):
 
     def _make_arc_from_appdir(self, appdir: str) -> str:
         """
-        Given an app directory `appdir`, make an archive
+        Packages an application directory as `<package>-windows.zip`.
+
+        When `LICENSE` is configured the license file is copied into
+        `appdir` first, then `shutil.make_archive` is called with the
+        `zip` format.
 
         :param appdir: Path to app directory
         :type appdir: str
@@ -132,7 +167,10 @@ class BuildWindows(Build):
 
     def make_arc(self) -> str:
         """
-        Make an archive
+        Builds the Windows archive package.
+
+        PyInstaller is run on the configured target and the `dist`
+        directory is packaged by `_make_arc_from_appdir`.
 
         :return: Package filename
         :rtype: str
