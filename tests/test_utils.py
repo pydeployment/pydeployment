@@ -40,7 +40,14 @@ def test_redact_command(
     redacted: list[str]
 ) -> None:
     """
-    Test `redact_command` function
+    Checks how `redact_command` masks sensitive values on a command
+    line.
+
+    For each parametrized command the redacted result must match:
+    values are masked in the separate-argument, `=`, glued short-flag
+    and abbreviated long-flag forms, while unrelated options and
+    wrongly cased options such as `--Password` are left alone. The
+    original list must be unchanged afterward.
 
     :param redact_cmd: Redact command function
     :type redact_cmd: Callable[[list], list[str]]
@@ -72,7 +79,12 @@ def test_run_command(
         exception: does_not_raise | RaisesExc
     ) -> None:
     """
-    Test `run_command` function
+    Checks that `run_command` streams output and reports failures.
+
+    The lines yielded for `echo test` must concatenate to the expected
+    text with its trailing newline, and an empty command must raise
+    inside the supplied exception context; on MSVC Python the command
+    is prefixed with `cmd /c`.
 
     :param run_cmd: Run command function
     :type run_cmd: Callable[[list], Iterator[str]]
