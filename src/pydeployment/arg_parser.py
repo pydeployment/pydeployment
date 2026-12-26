@@ -5,14 +5,38 @@ from . import __version__
 
 class ArgParser(ArgumentParser):
     """
-    Class to parse command line arguments
+    `argparse.ArgumentParser` subclass defining the complete `pydeploy`
+    command line.
 
-    :param system: Name of system OS (Linux, Darwin, or Windows)
+    The parser always registers the version flag and the options shared
+    by all platforms (log level, confirmation, archive mode, packaging
+    and identity settings, and the positional `TARGET` option), then
+    adds the option group for `system`: `_add_linux_args` for AppImage
+    settings, `_add_macos_args` for signing and notarization settings,
+    `_add_windows_args` for NSIS settings. When `system` is `None` all
+    three groups are added, which is how the tests exercise every
+    platform's flags at once.
+
+    :param system: Name of system OS (`Linux`, `Darwin`, or `Windows`)
     :type system: str | None
     """
     def __init__(self, system: str | None=None) -> None:
         """
-        Constructor
+        Builds the parser with `prog="pydeploy"` and the PyDeployment
+        description, then registers the arguments.
+
+        `-v`/`--version` prints the package version, and the universal
+        options (`--log`, `-y`/`--no-confirm`, `--no-clean`,
+        `--archive`, `-f`/`--filename`, `-a`/`--appname`,
+        `-o`/`--outdir`, `-r`/`--requirements`, `--venv` and the
+        positional `TARGET`) are added for every system. Finally the
+        platform-specific `add_*_args` helper selected by `system` is
+        called, falling back to adding all of them when `system` is
+        `None`.
+
+        :param system: Name of system OS (`Linux`, `Darwin`, or
+            `Windows`)
+        :type system: str | None
         """
         super().__init__(
             prog="pydeploy",
@@ -168,7 +192,13 @@ class ArgParser(ArgumentParser):
 
     def _add_linux_args(self) -> None:
         """
-        Add Linux-specific arguments
+        Registers the options used when bundling for Linux AppImages.
+
+        `--appdata` takes the AppStream metadata file, `--appimagetool`
+        the path to the appimagetool binary and `--runtime-file` the
+        path to the AppImage runtime. Each is stored under its
+        upper-case destination name with a default of `None` so the
+        build class can substitute its bundled copy.
         """
         self.add_argument(
             "--appdata",
@@ -194,7 +224,15 @@ class ArgParser(ArgumentParser):
 
     def _add_macos_args(self) -> None:
         """
-        Add macOS-specific arguments
+        Registers the options used for macOS bundles, code signing and
+        notarization.
+
+        These cover the entitlements file (`-E`/`--enti`/
+        `--entitlements`), the signing certificate (`-C`/`--cert`), the
+        keychain profile (`-K`/`--keyc`), the Apple ID, team ID, and
+        app-specific password, plus the remaining macOS-only settings.
+        Values are stored under their upper-case destination names and
+        default to `None`.
         """
         self.add_argument(
             "-E", "--enti", "--entitlements",
@@ -241,7 +279,13 @@ class ArgParser(ArgumentParser):
 
     def _add_windows_args(self) -> None:
         """
-        Add Windows-specific arguments
+        Registers the options used when building Windows installers.
+
+        `--nsis` accepts the NSIS template script and is stored as
+        `NSIS`; `--makensis` accepts the `makensis` binary and is
+        stored as `MAKENSIS`. Both default to `None`, letting
+        `BuildWindows` fall back to the copies bundled with
+        PyDeployment.
         """
         self.add_argument(
             "--nsis",
