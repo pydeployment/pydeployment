@@ -10,11 +10,22 @@ from src.pydeployment.logger import logger
 
 class BuildPyDeployment:
     """
-    Class to build PyDeployment
+    Driver that builds PyDeployment's own pip distribution.
+
+    It parses its command-line options. Then, it creates a throwaway
+    virtual environment inside the source tree and installs the `build`
+    tool into it. After, it runs `python -m build` to produce the sdist
+    and wheel in the output directory, and optionally removes the
+    intermediate `build` and `src/*.egg-info` directories afterward.
     """
     def __init__(self) -> None:
         """
-        Constructor
+        Parses the script's options and prepares the build context.
+
+        The parsed arguments are stored in `self.args`, `self.logger`
+        is set to the shared PyDeployment logger with the requested log
+        level applied, and `self.srcdir` records the repository root,
+        that is the directory containing this script.
         """
         parser = BuildPyDeployment._set_up_parser()
         self.args = parser.parse_args()
@@ -25,8 +36,13 @@ class BuildPyDeployment:
     @staticmethod
     def _set_up_parser() -> ArgumentParser:
         """
-        Set up argument parser
-        
+        Creates and returns the argument parser for this script.
+
+        It accepts `--log` (level with `DEBUG`, `INFO`, `WARNING` and
+        `ERROR` choices, default `INFO`), `--no-clean` (keep the
+        intermediate build directories) and `-o`/`--outdir` (output
+        directory for the built distributions, default `dist`).
+
         :return: Argument parser
         :rtype: argparse.ArgumentParser
         """
@@ -60,21 +76,30 @@ class BuildPyDeployment:
 
     def _run_command(self, cmd: list[str]) -> int:
         """
-        Run a command
+        Runs a command and forwards its output to the logger.
+
+        The command is logged at debug level first, then each line
+        yielded by the module-level `run_command` generator is logged
+        at info level with trailing whitespace stripped.
 
         :param cmd: Command to run
         :type cmd: list[str]
         :return: Return code
         :rtype: int
         """
-        self.logger.debug(str(cmd))
+        self.logger.debug(cmd)
         for line in run_command(cmd):
             self.logger.info(line.rstrip())
         return 0
 
     def _set_up_venv(self) -> int:
         """
-        Set up a Python virtual environment
+        Creates the virtual environment used to build the project.
+
+        The environment is created at `build` inside `self.srcdir` with
+        pip and upgraded dependencies, its interpreter path is stored
+        in `self.py`, and the `build` package is installed into it with
+        pip.
 
         :return: Return code
         :rtype: int
@@ -91,7 +116,11 @@ class BuildPyDeployment:
 
     def _build_pip(self) -> int:
         """
-        Build PyDeployment as a pip project
+        Builds the sdist and wheel for the source tree.
+
+        `python -m build` is run with the project-build virtual
+        environment's interpreter, writing its output to
+        `self.args.OUTDIR`.
 
         :return: Return code
         :rtype: int
@@ -105,7 +134,11 @@ class BuildPyDeployment:
 
     def _clean(self) -> int:
         """
-        Delete build directories
+        Removes the intermediate artifacts created by the build.
+
+        Both the `build` directory under `self.srcdir` and any
+        `src/*.egg-info` directories are deleted, with each removal
+        logged at debug level.
 
         :return: Return code
         :rtype: int
@@ -122,7 +155,12 @@ class BuildPyDeployment:
 
     def main(self) -> int:
         """
-        Build PyDeployment
+        Runs the full self-build sequence.
+
+        The virtual environment is set up, the pip distributions are
+        built, and the intermediate directories are cleaned unless
+        `--no-clean` was given. Success is logged and `0` returned; `1`
+        is returned as soon as one of the steps fails.
 
         :return: Return code
         :rtype: int
