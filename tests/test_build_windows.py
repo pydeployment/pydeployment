@@ -15,7 +15,9 @@ windows = mark.skipif(system() != "Windows", reason="System does not match.")
 @windows
 def test_build_windows(build_windows: BuildWindows) -> None:
     """
-    Test BuildWindows constructor
+    Checks that the Windows defaults were applied.
+
+    The configured `ICON` and `NSIS` files must both exist.
 
     :param build_windows: Instance of BuildWindows
     :type build_windows: pydeployment.build.BuildWindows
@@ -28,7 +30,9 @@ def test_build_windows(build_windows: BuildWindows) -> None:
 @windows
 def test_build_windows_get_makensis(build_windows: BuildWindows) -> None:
     """
-    Test `_get_makensis` method
+    Checks that the bundled `makensis.exe` exists.
+
+    The path returned must exist in the installed package.
 
     :param build_windows: Instance of BuildWindows
     :type build_windows: pydeployment.build.BuildWindows
@@ -43,7 +47,10 @@ def test_build_windows_make_app_from_appdir(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_make_app_from_appdir` method
+    Checks that an app directory becomes an installer.
+
+    With the `build` directory created, the installer returned by the
+    method must exist.
 
     :param build_windows: Instance of BuildWindows
     :type build_windows: pydeployment.build.BuildWindows
@@ -61,7 +68,10 @@ def test_build_windows_make_app_from_appdir(
 @windows
 def test_build_windows_make_app(build_windows: BuildWindows) -> None:
     """
-    Test `make_app` method
+    Runs the installer build end to end.
+
+    After the virtual environment is created, the package reported by
+    `make_app` must exist.
 
     :param build_windows: Instance of BuildWindows
     :type build_windows: pydeployment.build.BuildWindows
@@ -78,7 +88,9 @@ def test_build_windows_make_arc_from_appdir(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_make_arc_from_appdir` method
+    Checks that an app directory becomes a `.zip` archive.
+
+    The archive at the returned package path must exist.
 
     :param build_windows: Instance of BuildWindows
     :type build_windows: pydeployment.build.BuildWindows
@@ -94,7 +106,10 @@ def test_build_windows_make_arc_from_appdir(
 @windows
 def test_build_windows_make_arc(build_windows: BuildWindows) -> None:
     """
-    Test `make_arc` method
+    Runs the archive build end to end.
+
+    After the virtual environment is created, the archive reported by
+    `make_arc` must exist.
 
     :param build_windows: Instance of BuildWindows
     :type build_windows: pydeployment.build.BuildWindows
