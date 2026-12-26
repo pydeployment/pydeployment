@@ -17,8 +17,11 @@ on:
       - 'main'
     paths:
       - 'src/**'
+      - 'tests/**'
+      - 'pyproject.toml'
       - 'requirements.txt'
       - 'requirements_pytest.txt'
+      - '.github/workflows/**'
 
 jobs:
   ci-linux:
