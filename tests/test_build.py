@@ -14,7 +14,11 @@ from . import TmpFile
 @mark.order(4)
 def test_build(build: Build) -> None:
     """
-    Test Build constructor
+    Checks the state derived by the `Build` constructor.
+
+    The package name is `FILENAME` followed by the machine architecture
+    (no version is set in the test configuration), and a `--distpath`
+    option has been stripped from `PYI_ARGS`.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -26,7 +30,11 @@ def test_build(build: Build) -> None:
 @mark.order(4)
 def test_build_override_platform_vars(build: Build) -> None:
     """
-    Test `override_platform_vars` method
+    Checks that `override_platform_vars("LINUX_")` copies the prefixed
+    attribute.
+
+    `LINUX_FILENAME` is set on the configuration and must end up on the
+    unprefixed `FILENAME` attribute.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -59,7 +67,13 @@ def test_build_validate_pyi_arg(
         result: str
     ) -> None:
     """
-    Test `validate_pyi_arg` method
+    Checks how `validate_pyi_arg(["-o", "--option"], "opt")` edits
+    `PYI_ARGS`.
+
+    When either option is already present the list is left alone,
+    otherwise `-o opt` is inserted at the end of the arguments that
+    precede the `--` separator so the option never leaks into the spec
+    file arguments.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -76,7 +90,11 @@ def test_build_validate_pyi_arg(
 @mark.order(4)
 def test_build_is_set(build: Build) -> None:
     """
-    Test `is_set` method
+    Checks `is_set` against missing and empty values.
+
+    An attribute that does not exist and an attribute set to `None`
+    both report `False`, while an attribute holding a non-empty string
+    reports `True`.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -93,7 +111,10 @@ def test_build_calc_dir_size(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `calc_dir_size` method
+    Checks that `calc_dir_size` returns an integer size.
+
+    The argument is a directory created by the `tmp_file` fixture; the
+    result must be an `int`.
 
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
@@ -117,7 +138,12 @@ def test_build_run_command(
         exception: does_not_raise | RaisesExc
     ) -> None:
     """
-    Test `run_command` method
+    Checks that `Build.run_command` returns a command's output and
+    propagates failures.
+
+    `echo test` must return `test` with the trailing newline removed,
+    while an empty command must raise through the given exception
+    context; on MSVC Python the command is prefixed with `cmd /c`.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -141,7 +167,11 @@ def test_build_run_pyinstaller(
         capfd: CaptureFixture
     ) -> None:
     """
-    Test `run_pyinstaller` method
+    Checks that a PyInstaller run completes successfully.
+
+    A temporary script is built after the virtual environment is
+    created, and the captured output must contain the message that the
+    one-folder `COLLECT` step finished successfully.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -164,7 +194,10 @@ def test_build_validate_paths(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_validate_paths` method
+    Checks that `_validate_paths` accepts existing paths.
+
+    `LICENSE` is pointed at a temporary file created by the fixture,
+    and the method must return `0`.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -179,7 +212,9 @@ def test_build_validate_paths(
 @mark.order(4)
 def test_build_format_options(build: Build) -> None:
     """
-    Test `_format_options` method
+    Checks the shape of the rendered build summary.
+
+    The returned text must start with `OPTIONS: {\n` and end with `}`.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -192,7 +227,10 @@ def test_build_format_options(build: Build) -> None:
 @mark.order(4)
 def test_build_confirm_delete_dirs(build: Build) -> None:
     """
-    Test `_confirm_delete_dirs` method
+    Checks that `_confirm_delete_dirs` returns `0`.
+
+    In the test configuration `NO_CONFIRM` is set, so deletion is
+    assumed without prompting.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -207,7 +245,11 @@ def test_build_set_up_venv(
         py: str
     ) -> None:
     """
-    Test `_set_up_venv` method
+    Checks that `_set_up_venv` creates a usable interpreter.
+
+    The build is pointed at a temporary directory as its virtual
+    environment, `_set_up_venv` is run, and the interpreter path (or
+    `python.exe` on Windows) must then exist.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -226,7 +268,7 @@ def test_build_set_up_venv(
 @mark.order(4)
 def test_build_clean(build: Build) -> None:
     """
-    Test `_clean` method
+    Checks that `_clean` returns `0` when removing build artifacts.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -240,7 +282,10 @@ def test_build_move_app(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_move_app` method
+    Checks that `_move_app` moves a package into the output directory.
+
+    A temporary file is moved into the configured `OUTDIR` and the
+    method must return `0`.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
