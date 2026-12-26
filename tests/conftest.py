@@ -24,8 +24,13 @@ from . import *
 @fixture(autouse=True)
 def change_test_dir(tmp_path: PosixPath, monkeypatch: MonkeyPatch) -> None:
     """
-    Fixture to change the current working directory to the test
-    directory
+    Autouse fixture that isolates every test.
+
+    When a `.env` file exists in the repository, `ENV_FILE` is set to
+    its absolute path so the env-file code still finds it, and the
+    working directory is then changed to the test's `tmp_path`. This
+    keeps `build` and `dist` directories and generated files local to
+    each test.
 
     :param tmp_path: Temporary path
     :type tmp_path: pathlib.PosixPath
@@ -40,7 +45,10 @@ def change_test_dir(tmp_path: PosixPath, monkeypatch: MonkeyPatch) -> None:
 @fixture
 def redact_cmd() -> Callable[[list], list[str]]:
     """
-    Fixture for the redact command function
+    Provides the `redact_command` helper.
+
+    Used by tests that check how command lines containing sensitive
+    flags are masked.
 
     :return: Redact command function
     :rtype: Callable[[list], list[str]]
@@ -51,7 +59,9 @@ def redact_cmd() -> Callable[[list], list[str]]:
 @fixture
 def run_cmd() -> Callable[[list], Iterator[str]]:
     """
-    Fixture for the run command function
+    Provides the module-level `run_command` helper.
+
+    Used by tests that check command execution and output streaming.
 
     :return: Run command function
     :rtype: Callable[[list], Iterator[str]]
@@ -62,7 +72,11 @@ def run_cmd() -> Callable[[list], Iterator[str]]:
 @fixture
 def arg_parser() -> ArgParser:
     """
-    Fixture for an instance of the ArgParser class
+    Provides an `ArgParser` with the arguments for every platform.
+
+    The parser is created with `system=None`, so the Linux, macOS and
+    Windows option groups are all registered and one parametrized test
+    can cover every flag.
 
     :return: Instance of ArgParser with all possible options
     :rtype: pydeployment.arg_parser.ArgParser
@@ -74,7 +88,10 @@ def arg_parser() -> ArgParser:
 @fixture
 def logger() -> Logger:
     """
-    Fixture for the build logger
+    Provides the shared PyDeployment logger instance.
+
+    Used by the logger test to assert the logger's name, handler,
+    formatter and effective level.
 
     :return: Build logger
     :rtype: logging.Logger
@@ -85,7 +102,10 @@ def logger() -> Logger:
 @fixture
 def tmp_file(tmp_path: PosixPath) -> TmpFile:
     """
-    Fixture for a function to create a temporary directory and file
+    Wraps the test's `tmp_path` in a `TmpFile` helper.
+
+    Each test gets a callable that creates a fresh temporary directory
+    and, optionally, a Python file inside it.
 
     :param tmp_path: Temporary path
     :type tmp_path: pathlib.PosixPath
@@ -98,7 +118,11 @@ def tmp_file(tmp_path: PosixPath) -> TmpFile:
 @fixture
 def build_config() -> BuildConfig:
     """
-    Fixture for an instance of the BuildConfig class
+    Provides a `BuildConfig` created for the operating system the tests
+    run on.
+
+    This makes the platform-specific option parsing behave the same way
+    it does in real use.
 
     :return: Instance of BuildConfig for the system OS
     :rtype: pydeployment.build_config.BuildConfig
@@ -112,7 +136,13 @@ def config(
         tmp_file: TmpFile
     ) -> Namespace | int:
     """
-    Fixture for a test build configuration
+    Builds a configuration namespace for a throwaway project.
+
+    A temporary directory containing `app.py` is created, the
+    configuration is loaded with validation skipped, and the attributes
+    the build classes read (`LOG`, `NO_CONFIRM`, `FILENAME`, `APPNAME`,
+    `ID`, `OUTDIR` and `TARGET`) are then overridden with deterministic
+    test values.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
@@ -140,8 +170,11 @@ def config(
 @fixture
 def py() -> str:
     """
-    Fixture for the string representation of the path to the python
-    executable within a virtual environment
+    Provides `PYEXE`, the interpreter path relative to a virtual
+    environment root.
+
+    Tests that create an environment use it to locate the interpreter
+    without hard-coding `bin/python` or `Scripts/python.exe`.
 
     :return: Relative path to python executable
     :rtype: str
@@ -152,7 +185,11 @@ def py() -> str:
 @fixture
 def build(config: Namespace) -> Build:
     """
-    Fixture for an instance of the Build class
+    Provides a `Build` instance constructed from the test
+    configuration.
+
+    Gives access to the shared build helpers without involving platform
+    packaging.
 
     :param config: Test configuration
     :type config: argparse.Namespace
@@ -165,7 +202,11 @@ def build(config: Namespace) -> Build:
 @fixture
 def build_linux(config: Namespace) -> BuildLinux:
     """
-    Fixture for an instance of the BuildLinux class
+    Provides a `BuildLinux` instance constructed from the test
+    configuration.
+
+    The bundled Linux defaults (icon, appimagetool and runtime) are
+    filled in during construction.
 
     :param config: Test configuration
     :type config: argparse.Namespace
@@ -178,7 +219,11 @@ def build_linux(config: Namespace) -> BuildLinux:
 @fixture
 def build_macos(config: Namespace) -> BuildMacos:
     """
-    Fixture for an instance of the BuildMacos class
+    Provides a `BuildMacos` instance constructed from the test
+    configuration.
+
+    The bundled icon and entitlements defaults are applied during
+    construction.
 
     :param config: Test configuration
     :type config: argparse.Namespace
@@ -191,7 +236,11 @@ def build_macos(config: Namespace) -> BuildMacos:
 @fixture
 def build_windows(config: Namespace) -> BuildWindows:
     """
-    Fixture for an instance of the BuildWindows class
+    Provides a `BuildWindows` instance constructed from the test
+    configuration.
+
+    The bundled icon, NSIS template and `makensis` defaults are applied
+    during construction.
 
     :param config: Test configuration
     :type config: argparse.Namespace
@@ -204,8 +253,10 @@ def build_windows(config: Namespace) -> BuildWindows:
 @fixture
 def mock_build_config() -> type[BuildConfig]:
     """
-    Fixture for the BuildConfig class to be used for mocking the
-    `get_config` method
+    Provides the `BuildConfig` class itself rather than an instance.
+
+    Tests use it to monkeypatch `get_config` so a fixed configuration
+    can be fed to the code under test.
 
     :return: BuildConfig class
     :rtype: pydeployment.build_config.BuildConfig
@@ -216,7 +267,10 @@ def mock_build_config() -> type[BuildConfig]:
 @fixture
 def main() -> Callable[[], int]:
     """
-    Fixture for the main function
+    Provides the `main` entry point from `pydeployment.main`.
+
+    Used by the end-to-end test, which invokes it in-process with a
+    patched configuration.
 
     :return: Main function
     :rtype: Callable[[], int]
