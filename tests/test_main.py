@@ -15,7 +15,11 @@ def test_main(
         config: Namespace
     ) -> None:
     """
-    Test `main` function
+    Checks that the entry point runs a platform build to completion.
+
+    `BuildConfig.get_config` is replaced with a stub returning the test
+    configuration, `CERT` is removed from that configuration so no
+    signing is attempted, and `main()` must return `0`.
 
     :param main: Main function
     :type main: Callable[[], int]
