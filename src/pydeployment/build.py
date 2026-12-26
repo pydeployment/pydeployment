@@ -18,14 +18,39 @@ from .logger import logger
 
 class Build:
     """
-    Base build class
+    Platform-independent base class implementing the parts of a build
+    shared by Linux, macOS and Windows.
+
+    It stores the configuration and logger, resolves the package
+    resource directory, machine architecture, virtual-environment
+    paths, package name and PyInstaller version, and provides the
+    helpers every subclass relies on: path validation, option display,
+    cleanup of old artifacts, virtual-environment creation, PyInstaller
+    invocation and PyInstaller-argument handling. Subclasses supply the
+    platform packaging steps through `make_app` and `make_arc`.
 
     :param config: Configuration
     :type config: argparse.Namespace
     """
     def __init__(self, config: Namespace) -> None:
         """
-        Constructor
+        Stores the configuration namespace and derives all build state
+        from it.
+
+        Sets the package logger to the configured log level and
+        computes the directory holding the bundled platform resources.
+        Next, sets the machine architecture and the virtual environment
+        path (from `VENV`, or `build/venv` when unset). After, computes
+        the interpreter path inside that environment, the package name
+        built from `FILENAME` with the optional `VERSION` and the
+        architecture appended, and the PyInstaller version from
+        `PYI_VERSION` or its default. A user-supplied `--distpath`
+        option and its value are also removed from `PYI_ARGS`, so
+        PyInstaller writes to the `dist` directory the rest of the
+        build expects.
+
+        :param config: Configuration
+        :type config: argparse.Namespace
         """
         self.config = config
         self.logger = logger
@@ -54,7 +79,14 @@ class Build:
 
     def override_platform_vars(self, prefix: str) -> int:
         """
-        Override variables specific to the platform, denoted by `prefix`
+        Copies platform-specific configuration values onto their
+        generic names.
+
+        Every attribute of the configuration namespace whose name
+        starts with `prefix` (for example `LINUX_FILENAME`) is assigned
+        to the unprefixed name (`FILENAME`) on the same namespace. That
+        way, a platform-prefixed value from the env file or command
+        line overrides the generic one.
 
         :param prefix: Prefix to check
         :type prefix: str
@@ -72,10 +104,16 @@ class Build:
 
     def validate_pyi_arg(self, opts: list[str], arg: str) -> int:
         """
-        Check if the PyInstaller arguments string contains any of the
-        options in `opts` and if not then add the first option and `arg`
-        to the end of the arguments string but before `--` as this
-        option is used to parse spec file arguments
+        Ensures a required PyInstaller option is present in `PYI_ARGS`.
+
+        When none of the option spellings in `opts` appears in the
+        list, the first spelling (followed by `arg` when `arg` is
+        non-empty) is inserted at the end of the arguments that precede
+        the literal `--` separator. This is so that options intended
+        for PyInstaller still come before the arguments meant for the
+        spec file. `PYI_ARGS` on the configuration is updated and `0`
+        is returned; when the option is already present the list is
+        left untouched.
 
         :param opts: Options to check
         :type opts: list[str]
@@ -97,7 +135,12 @@ class Build:
 
     def is_set(self, key: str) -> bool:
         """
-        Check if a value in the config namespace exists and is not empty
+        Returns `True` only when the configuration namespace has an
+        attribute named `key` whose value is truthy.
+
+        Missing attributes, `None`, `""` and empty lists all count as
+        unset, which is what the build classes rely on when deciding
+        whether to fall back to a bundled or derived default.
 
         :param key: Key to check
         :type key: str
@@ -109,8 +152,9 @@ class Build:
     @staticmethod
     def calc_dir_size(path: str) -> int:
         """
-        Calculate the size in kilobytes of the directory at `path`,
-        with a floor of 1024 if calculated amount is smaller
+        Calculates the size in kilobytes of the directory at `path`,
+        rounding up to the next whole kilobyte, with a floor of 1024 if
+        the calculated size is smaller.
 
         :param path: Path to directory
         :type path: str
@@ -121,7 +165,7 @@ class Build:
         directory = Path(path).stat().st_size
         # Size of contents
         contents = sum(file.stat().st_size for file in Path(path).rglob("*"))
-        return max((directory + contents) // 1024, 1024)
+        return max((directory + contents + 1023) // 1024, 1024)
 
     def run_command(
             self,
@@ -130,15 +174,23 @@ class Build:
             **kwargs: object
         ) -> str:
         """
-        Run a command
+        Executes `cmd` in a subprocess and returns its output as a
+        string.
+
+        The command is logged at debug level with sensitive values
+        hidden by `redact_command`. Captured output is consumed line by
+        line and each stripped line is passed to `method` when one is
+        given (typically a logger method such as `self.logger.info`),
+        so build tools report progress while they run. Keyword
+        arguments are forwarded to the module-level `run_command`.
 
         :param cmd: Command to run
         :type cmd: list[str]
         :param method: Logger method
         :type method: Callable[[str], None] | None
-        :param kwargs: Keyword arguments to pass to `run_command` function
+        :param kwargs: Keyword arguments to pass to the `run_command` function
         :type kwargs: object
-        :return: Command output
+        :return: Command output with trailing whitespace removed
         :rtype: str
         """
         self.logger.debug(f"Command: {redact_command(cmd)}")
@@ -151,7 +203,17 @@ class Build:
 
     def run_pyinstaller(self, target: str) -> int:
         """
-        Run PyInstaller with the given target file `target`
+        Runs PyInstaller from the build virtual environment against
+        `target`.
+
+        The interpreter is invoked with
+        `-OO -m PyInstaller --noconfirm`, the configured log level
+        translated for PyInstaller (`WARNING` becomes `WARN`) and any
+        `PYI_ARGS` appended. For script targets the name of the spec
+        file PyInstaller will generate is derived from the target,
+        honoring `-n`/`--name` and `--specpath` in `PYI_ARGS`, and the
+        generated `.spec` file is moved into `build` so it is not left
+        beside the source.
 
         :param target: Path to target file
         :type target: str
@@ -184,7 +246,14 @@ class Build:
 
     def _validate_paths(self) -> int:
         """
-        Check that all relevant paths in the configuration exist
+        Checks that every optional configuration path that is set
+        exists on disk.
+
+        The keys inspected are `ICON`, `LICENSE`, `VENV`,
+        `REQUIREMENTS`, `APPDATA`, `APPIMAGETOOL`, `ENTI`, `NSIS`, and
+        `MAKENSIS`; the first one that points to a missing path is
+        logged and makes the method return `1`. Returns `0` when all
+        set paths exist.
 
         :return: Return code
         :rtype: int
@@ -203,7 +272,14 @@ class Build:
 
     def _format_options(self) -> str:
         """
-        Format build options for display
+        Renders the configuration as a multi-line `OPTIONS: { ... }`
+        block for the build summary.
+
+        Only keys listed in `DISPLAY_ORDER` that are present and
+        non-empty are shown. Values of keys in `SENSITIVE_KEYS` are
+        replaced with `***`, and a `PYI_ARGS` list is passed through
+        `redact_command` so secrets on the PyInstaller command line are
+        not printed.
 
         :return: Build options in a format for display
         :rtype: str
@@ -223,18 +299,25 @@ class Build:
 
     def _confirm_delete_dirs(self) -> int:
         """
-        Ask user for confirmation to delete build directories
-        
+        Asks whether the existing `build` and `dist` directories may be
+        deleted.
+
+        The directories that currently exist are listed in a warning,
+        and the user is prompted unless `NO_CONFIRM` is set or the log
+        level is `ERROR`, in which case deletion is assumed. On
+        confirmation `_clean` is called and `0` is returned; declining
+        returns `1`.
+
         :return: Return code
         :rtype: int
         """
         dirs = []
-        for builddir in ("build", "dist"):
-            if exists(builddir):
-                dirs.append(builddir)
-        builddirs = ", ".join(dirs)
+        for build_dir in ("build", "dist"):
+            if exists(build_dir):
+                dirs.append(build_dir)
+        build_dirs = ", ".join(dirs)
         self.logger.warning(
-            f"Continuing will delete the directories: {builddirs}"
+            f"Continuing will delete the directories: {build_dirs}"
         )
         if not self.config.NO_CONFIRM and self.config.LOG != "ERROR":
             response = input("Continue (Y/n)? ").upper()
@@ -248,7 +331,14 @@ class Build:
 
     def _set_up_venv(self) -> int:
         """
-        Set up a Python virtual environment
+        Creates or recreates the build virtual environment at
+        `self.venv`.
+
+        The environment is built with system site packages, pip and
+        upgraded dependencies; when `REQUIREMENTS` is set that file is
+        installed first, and PyInstaller is installed afterward, pinned
+        to `self.pyi_version` when a version is known. pip output is
+        logged through `self.logger.info`.
 
         :return: Return code
         :rtype: int
@@ -283,29 +373,39 @@ class Build:
 
     def _clean(self) -> int:
         """
-        Delete build artifacts
+        Removes the `build` and `dist` directories when they exist.
+
+        Files that are not writable are made writable first (a
+        recurring problem on Windows) before the tree is deleted with
+        `rmtree`, and each removal is logged at debug level.
 
         :return: Return code
         :rtype: int
         """
         self.logger.debug("Deleting build artifacts")
-        for builddir in ("build", "dist"):
-            if not exists(builddir):
+        for build_dir in ("build", "dist"):
+            if not exists(build_dir):
                 continue
-            self.logger.debug(f"Deleting {builddir}")
+            self.logger.debug(f"Deleting {build_dir}")
             # Address potential access permission error on Windows
-            for file in Path(builddir).rglob("*"):
+            for file in Path(build_dir).rglob("*"):
                 if not access(file, W_OK):
                     chmod(file, S_IWUSR)
-            rmtree(builddir)
-            self.logger.debug(f"Deleted {builddir}")
+            rmtree(build_dir)
+            self.logger.debug(f"Deleted {build_dir}")
         self.logger.debug("Build artifacts deleted")
         return 0
 
     def _move_app(self, package: str) -> int:
         """
-        Move created app
-        
+        Moves the finished package into the configured output
+        directory.
+
+        `package` is moved to `OUTDIR` under its own base name, with
+        `OUTDIR` created if needed. A `shutil` error is logged and
+        reported as `1`; otherwise the new path is logged and `0` is
+        returned.
+
         :param package: Package name
         :type package: str
         :return: Return code
@@ -324,7 +424,14 @@ class Build:
 
     def make_app(self) -> str | int:
         """
-        Method to be overwritten by subclass method
+        Placeholder that platform subclasses override to build the
+        native application package.
+
+        An override turns PyInstaller's output into an AppImage on
+        Linux, a DMG on macOS or an NSIS installer on Windows, and
+        returns the path of the created package, or an integer return
+        code when packaging fails. The base implementation does
+        nothing.
 
         :rtype: str | int
         """
@@ -332,7 +439,14 @@ class Build:
 
     def make_arc(self) -> str | int:
         """
-        Method to be overwritten by subclass method
+        Placeholder that platform subclasses override to package
+        PyInstaller's output as an archive.
+
+        An override produces a `.tar.xz` archive on Linux and macOS or
+        a `.zip` archive on Windows instead of a native installer, and
+        returns the path of the created archive, or an integer return
+        code when packaging fails. The base implementation does
+        nothing.
 
         :rtype: str | int
         """
@@ -340,9 +454,19 @@ class Build:
 
     def run(self) -> int:
         """
-        Build the package
+        Runs the complete build for the current configuration.
 
-        :return: Return code
+        Configured paths are validated and the build options are
+        printed. The user is asked to confirm when running at `DEBUG`
+        or `INFO` level. Pre-existing `build` and `dist` directories
+        are offered for deletion, and the virtual environment is
+        created when no `VENV` was supplied. The package is then
+        produced with `make_app` or `make_arc` depending on `ARCHIVE`,
+        and build artifacts are deleted afterward unless `NO_CLEAN` is
+        set.
+
+        :return: Return code, `0` on success or the first non-zero code
+            from a step
         :rtype: int
         """
         # Validate paths
