@@ -10,14 +10,29 @@ from .build import Build
 
 class BuildLinux(Build):
     """
-    Linux build class
+    Linux implementation of `Build`.
+
+    It packages PyInstaller's one-folder output as an AppImage using
+    the bundled `appimagetool` and runtime, generating the `.desktop`
+    entry from `LINUX_DESKTOP_KEYS` values in the configuration, or as
+    a `.tar.xz` archive when `ARCHIVE` mode is requested.
 
     :param config: Configuration
     :type config: argparse.Namespace
     """
     def __init__(self, config: Namespace) -> None:
         """
-        Constructor
+        Calls the base constructor and applies the Linux-specific
+        setup.
+
+        `self.dir` is pointed at the packaged `linux` resource
+        directory, `LINUX_`-prefixed configuration values are applied,
+        and missing settings are defaulted to the bundled `default.png`
+        icon, `appimagetool-<arch>.AppImage` and the matching AppImage
+        runtime.
+
+        :param config: Configuration
+        :type config: argparse.Namespace
         """
         super().__init__(config=config)
         self.dir = join(self.dir, "linux")
@@ -33,7 +48,13 @@ class BuildLinux(Build):
 
     def _get_appimagetool(self) -> str:
         """
-        Get appimagetool
+        Returns the path of the bundled appimagetool AppImage for the
+        current architecture.
+
+        The path is
+        `<dir>/linux/appimagetool/appimagetool-<arch>.AppImage`,
+        where `<dir>` is the package directory and `<arch>` is the
+        value of `self.arch`.
 
         :return: Path to appimagetool
         :rtype: str
@@ -43,7 +64,13 @@ class BuildLinux(Build):
 
     def _get_appimage_runtime(self) -> str:
         """
-        Get AppImage runtime
+        Returns the path of the bundled AppImage runtime for the
+        current architecture.
+
+        The path is
+        `<dir>/linux/appimagetool/runtime-<arch>`,
+        where `<dir>` is the package directory and `<arch>` is the
+        value of `self.arch`.
 
         :return: Path to AppImage runtime
         :rtype: str
@@ -53,9 +80,18 @@ class BuildLinux(Build):
 
     def _make_desktop_file(self, appdir: str, apprun: str) -> int:
         """
-        Make a desktop file at destination `appdir` from the values set
-        in config, with the default values in `KEYS` replacing
-        essential values where missing
+        Writes the freedesktop `.desktop` entry for the packaged
+        application into `appdir`.
+
+        The file is created at
+        `<appdir>/usr/share/applications/<ID>.desktop`
+        from the values already present in the configuration, with the
+        defaults in `KEYS` (`LINUX_DESKTOP_KEYS`) standing in for
+        missing essential keys. `apprun` is the name of the executable
+        that becomes `AppRun` and therefore the launch command of the
+        entry. A relative symbolic link to the desktop file is created
+        at the root of `appdir`, where AppImage tooling expects to find
+        it.
 
         :param appdir: Path to app directory
         :type appdir: str
@@ -99,7 +135,11 @@ class BuildLinux(Build):
 
     def _add_appdata(self, appdir: str) -> int:
         """
-        Add AppStream metadata file to the app directory `appdir`
+        Adds the AppStream metadata file to an app directory.
+
+        Creates `<appdir>/usr/share/metainfo` and copies the configured
+        `APPDATA` file into it, logging both the directory creation and
+        the copy.
 
         :param appdir: Path to app directory
         :type appdir: str
@@ -117,7 +157,13 @@ class BuildLinux(Build):
 
     def _make_app_from_appdir(self, appdir: str) -> str:
         """
-        Given an app directory `appdir`, make an AppImage
+        Turns a PyInstaller application directory into an AppImage.
+
+        The application executable is renamed to `AppRun`, the desktop
+        file is created and the icon copied, and the configured
+        appimagetool is run with `APPIMAGE_EXTRACT_AND_RUN=1`,
+        `APPIMAGETOOL_APP_NAME` and `ARCH` set in its environment,
+        producing `<package>.AppImage`.
 
         :param appdir: Path to app directory
         :type appdir: str
@@ -166,7 +212,12 @@ class BuildLinux(Build):
 
     def make_app(self) -> str | int:
         """
-        Make an AppImage
+        Builds the Linux AppImage package.
+
+        PyInstaller is run on the configured target and
+        `_make_app_from_appdir` is applied to the resulting `dist`
+        bundle. When PyInstaller produced a one-file executable instead
+        of a directory, an error is logged and `1` is returned.
 
         :return: Package filename or return code
         :rtype: str | int
@@ -183,7 +234,11 @@ class BuildLinux(Build):
 
     def _make_arc_from_appdir(self, appdir: str) -> str:
         """
-        Given an app directory `appdir`, make an archive
+        Packages an application directory as `<package>-linux.tar.xz`.
+
+        When `LICENSE` is configured the license file is copied into
+        `appdir` first, then `shutil.make_archive` is called with the
+        `xztar` format.
 
         :param appdir: Path to app directory
         :type appdir: str
@@ -201,7 +256,10 @@ class BuildLinux(Build):
 
     def make_arc(self) -> str:
         """
-        Make an archive
+        Builds the Linux archive package.
+
+        PyInstaller is run on the configured target and the `dist`
+        directory is packaged by `_make_arc_from_appdir`.
 
         :return: Package filename
         :rtype: str
