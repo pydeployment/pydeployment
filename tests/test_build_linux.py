@@ -14,7 +14,9 @@ linux = mark.skipif(system() != "Linux", reason="System does not match.")
 @linux
 def test_build_linux(build_linux: BuildLinux) -> None:
     """
-    Test BuildLinux constructor
+    Checks that the Linux defaults were applied.
+
+    The configured `ICON` and `APPIMAGETOOL` files must both exist.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
@@ -27,7 +29,10 @@ def test_build_linux(build_linux: BuildLinux) -> None:
 @linux
 def test_build_linux_get_appimagetool(build_linux: BuildLinux) -> None:
     """
-    Test `_get_appimagetool` method
+    Checks that the bundled appimagetool exists.
+
+    The path returned for the current architecture must exist in the
+    installed package.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
@@ -39,7 +44,10 @@ def test_build_linux_get_appimagetool(build_linux: BuildLinux) -> None:
 @linux
 def test_build_linux_get_appimage_runtime(build_linux: BuildLinux) -> None:
     """
-    Test `_get_appimage_runtime` method
+    Checks that the bundled AppImage runtime exists.
+
+    The path returned for the current architecture must exist in the
+    installed package.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
@@ -54,7 +62,11 @@ def test_build_linux_make_desktop_file(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_make_desktop_file` method
+    Checks that the desktop entry and its symbolic link are created.
+
+    Running `_make_desktop_file` on a temporary app directory must
+    write `<ID>.desktop` into `usr/share/applications` and create the
+    link to it at the root of that directory.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
@@ -75,7 +87,11 @@ def test_build_linux_add_appdata(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_add_appdata` method
+    Checks that the AppStream metadata file is copied into the app
+    directory.
+
+    After `_add_appdata` runs, the configured `APPDATA` file must be
+    present in `usr/share/metainfo`.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
@@ -97,7 +113,9 @@ def test_build_linux_make_app_from_appdir(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_make_app_from_appdir` method
+    Checks that an app directory becomes an AppImage.
+
+    The file at the returned package path must exist.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
@@ -113,7 +131,10 @@ def test_build_linux_make_app_from_appdir(
 @linux
 def test_build_linux_make_app(build_linux: BuildLinux) -> None:
     """
-    Test `make_app` method
+    Runs the AppImage build end to end.
+
+    After the virtual environment is created, the package reported by
+    `make_app` must exist.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
@@ -130,7 +151,9 @@ def test_build_linux_make_arc_from_appdir(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_make_arc_from_appdir` method
+    Checks that an app directory becomes an archive.
+
+    The `.tar.xz` file at the returned package path must exist.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
@@ -146,7 +169,10 @@ def test_build_linux_make_arc_from_appdir(
 @linux
 def test_build_linux_make_arc(build_linux: BuildLinux) -> None:
     """
-    Test `make_arc` method
+    Runs the archive build end to end.
+
+    After the virtual environment is created, the archive reported by
+    `make_arc` must exist.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
