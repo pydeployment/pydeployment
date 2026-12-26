@@ -18,7 +18,9 @@ macos = mark.skipif(system() != "Darwin", reason="System does not match.")
 @macos
 def test_build_macos(build_macos: BuildMacos) -> None:
     """
-    Test BuildMacos constructor
+    Checks that the macOS defaults were applied.
+
+    The configured `ICON` and `ENTI` files must both exist.
 
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
@@ -36,7 +38,11 @@ def test_build_macos_notarize_app(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_notarize_app` method
+    Checks notarization of a signed app bundle.
+
+    Skipped unless a `.env` with notarization credentials is present.
+    The test signs and builds the app, then requires `_notarize_app` to
+    return `0`.
 
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
@@ -65,7 +71,10 @@ def test_build_macos_build_dmg(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_build_dmg` method
+    Checks that a disk image is produced.
+
+    With the `build` directory created, the DMG returned by
+    `_build_dmg` for a temporary directory must exist.
 
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
@@ -87,7 +96,10 @@ def test_build_macos_make_app_from_appdir(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_make_app_from_appdir` method
+    Checks that an app directory becomes a DMG.
+
+    `CERT` is deleted inside the monkeypatch context to skip
+    notarization, and the DMG at the returned path must then exist.
 
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
@@ -112,7 +124,11 @@ def test_build_macos_sub(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_sub` method
+    Checks that `_sub` rewrites the value in a file.
+
+    A temporary text file is read before and after
+    `BuildMacos._sub("[...]", "'test'", path)`, and the contents must
+    differ. The nested `contents` helper reads a file's text.
 
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
@@ -141,7 +157,10 @@ def test_build_macos_sub(
 @macos
 def test_build_macos_make_app(build_macos: BuildMacos) -> None:
     """
-    Test `make_app` method
+    Runs the DMG build end to end.
+
+    After the virtual environment is created, the package reported by
+    `make_app` must exist.
 
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
@@ -158,7 +177,9 @@ def test_build_macos_make_arc_from_appdir(
         tmp_file: TmpFile
     ) -> None:
     """
-    Test `_make_arc_from_appdir` method
+    Checks that an app directory becomes an archive.
+
+    The `.tar.xz` file at the returned package path must exist.
 
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
@@ -174,7 +195,10 @@ def test_build_macos_make_arc_from_appdir(
 @macos
 def test_build_macos_make_arc(build_macos: BuildMacos) -> None:
     """
-    Test `make_arc` method
+    Runs the archive build end to end.
+
+    After the virtual environment is created, the archive reported by
+    `make_arc` must exist.
 
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
