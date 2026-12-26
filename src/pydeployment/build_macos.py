@@ -10,14 +10,31 @@ from .build import Build
 
 class BuildMacos(Build):
     """
-    macOS build class
+    macOS implementation of `Build`.
+
+    PyInstaller produces a `.app` bundle (optionally from a copy of the
+    spec file patched with the version, signing identity, entitlements
+    file and bundle identifier), the bundle is notarized when signing
+    credentials are configured, and it is wrapped in a compressed
+    `.dmg`. In `ARCHIVE` mode a `.tar.xz` archive is produced instead.
 
     :param config: Configuration
     :type config: argparse.Namespace
     """
     def __init__(self, config: Namespace) -> None:
         """
-        Constructor
+        Calls the base constructor and applies the macOS-specific
+        setup.
+
+        `self.dir` is pointed at the packaged `macos` resource
+        directory, `MACOS_`-prefixed configuration values are applied,
+        the bundled `default.icns` icon and `entitlements.plist` are
+        substituted when the corresponding settings are unset, and the
+        icon and windowed-mode options are added to `PYI_ARGS` for
+        script targets.
+
+        :param config: Configuration
+        :type config: argparse.Namespace
         """
         super().__init__(config=config)
         self.dir = join(self.dir, "macos")
@@ -39,7 +56,15 @@ class BuildMacos(Build):
 
     def _notarize_app(self, appdir: str) -> int:
         """
-        Notarize the app at `appdir`
+        Submits an app bundle to Apple's notary service and staples the
+        ticket to it.
+
+        The bundle is zipped with `ditto`, submitted with
+        `xcrun notarytool submit --wait` using either the stored
+        keychain profile (`KEYC`) or the Apple ID, team ID and
+        app-specific password (`APID`, `TMID`, `PASS`). The resulting
+        ticket is attached with `xcrun stapler staple`. When neither
+        set of credentials is complete, `1` is returned.
 
         :param appdir: Path to app bundle
         :type appdir: str
@@ -86,7 +111,13 @@ class BuildMacos(Build):
 
     def _build_dmg(self, appdir: str) -> str:
         """
-        Build DMG for the app bundle located at `appdir`
+        Creates the compressed disk image for an app bundle.
+
+        `hdiutil` creates and attaches a disk image sized from
+        `calc_dir_size`, the bundle is moved in, the usual symbolic
+        link to `/Applications` is added, and the image is detached and
+        converted to compressed read-only (`UDZO`) form as
+        `<package>.dmg`.
 
         :param appdir: Path to app bundle
         :type appdir: str
@@ -138,7 +169,11 @@ class BuildMacos(Build):
 
     def _make_app_from_appdir(self, appdir: str) -> str:
         """
-        Given an app directory `appdir`, make a DMG with an app bundle
+        Packages an application directory as a DMG.
+
+        When a certificate and complete notarization credentials are
+        configured the bundle is notarized first with `_notarize_app`,
+        and the disk image is then produced by `_build_dmg`.
 
         :param appdir: Path to app directory
         :type appdir: str
@@ -163,9 +198,14 @@ class BuildMacos(Build):
     @staticmethod
     def _sub(pattern: str, repl: str, path: str) -> int:
         """
-        Replace all text matching everything after `pattern` but before
-        a comma, close parenthesis, or new line with `repl` for the file
-        at `path`
+        Rewrites a PyInstaller spec file so that the value assigned to
+        `pattern` becomes `repl`.
+
+        The regular expression matches the text that follows `pattern`
+        up to the next comma or closing parenthesis, which is where
+        spec file values such as `version=`, `codesign_identity=` or
+        `bundle_identifier=` end. The file at `path` is only rewritten
+        when the substitution actually changes its contents.
 
         :param pattern: Pattern to match
         :type pattern: str
@@ -188,7 +228,16 @@ class BuildMacos(Build):
 
     def make_app(self) -> str | int:
         """
-        Make a DMG with an app bundle
+        Builds the macOS application package.
+
+        In `SPEC` mode the configured spec file is copied, the version,
+        signing identity, entitlements path and bundle identifier are
+        rewritten into the copy, PyInstaller runs on it and the copy is
+        moved into `build`; in script mode the matching options are
+        added to `PYI_ARGS` and PyInstaller runs on the target. The
+        generated `.app` directory is then packaged with
+        `_make_app_from_appdir`. A one-file executable is reported as
+        an error with return code `1`.
 
         :return: Package filename or return code
         :rtype: str | int
@@ -237,7 +286,11 @@ class BuildMacos(Build):
 
     def _make_arc_from_appdir(self, appdir: str) -> str:
         """
-        Given an app directory `appdir`, make an archive
+        Packages an application directory as `<package>-macos.tar.xz`.
+
+        When `LICENSE` is configured the license file is copied into
+        `appdir` first, then `shutil.make_archive` is called with the
+        `xztar` format.
 
         :param appdir: Path to app directory
         :type appdir: str
@@ -255,7 +308,10 @@ class BuildMacos(Build):
 
     def make_arc(self) -> str:
         """
-        Make an archive
+        Builds the macOS archive package.
+
+        PyInstaller is run on the configured target and the `dist`
+        directory is packaged by `_make_arc_from_appdir`.
 
         :return: Package filename
         :rtype: str
