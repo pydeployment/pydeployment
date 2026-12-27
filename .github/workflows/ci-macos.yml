@@ -27,8 +27,7 @@ jobs:
       - name: Install dependencies
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements_pytest.txt
-          python3 -m pip install -e .
+          python3 -m pip install -e '.[test]'
       # - name: Set up notarization
       #   if: github.event_name == 'push'
       #   env:
