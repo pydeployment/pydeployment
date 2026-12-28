@@ -133,7 +133,8 @@ def build_config() -> BuildConfig:
 @fixture
 def config(
         build_config: BuildConfig,
-        tmp_file: TmpFile
+        tmp_file: TmpFile,
+        monkeypatch: MonkeyPatch
     ) -> Namespace | int:
     """
     Builds a configuration namespace for a throwaway project.
@@ -148,6 +149,8 @@ def config(
     :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
     :return: Test configuration
     :rtype: argparse.Namespace | int
     """
@@ -161,7 +164,10 @@ def config(
         ("OUTDIR", d),
         ("TARGET", p)
     )
-    cfg = build_config.get_config(skip_validation=True)
+    with monkeypatch.context() as m:
+        # Neutralize pydeployment.build_config.argv
+        m.setattr("pydeployment.build_config.argv", ["pydeploy", "tmp.py"])
+        cfg = build_config.get_config(skip_validation=True)
     for attr, val in vals:
         setattr(cfg, attr, val)
     return cfg
