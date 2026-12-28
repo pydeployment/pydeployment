@@ -15,8 +15,7 @@ on:
     tags:
       - '*'
     paths:
-      - 'src/**'
-      - 'requirements.txt'
+      - 'src/pydeployment/__init__.py'
 
 jobs:
   ci:
