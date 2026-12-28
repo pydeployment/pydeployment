@@ -250,6 +250,8 @@ def test_build_config_get_config(
     """
     with monkeypatch.context() as m:
         m.delitem(environ, "ENV_FILE", raising=False)
+        # Neutralize pydeployment.build_config.argv
+        m.setattr("pydeployment.build_config.argv", ["pydeploy", "tmp.py"])
         ns = build_config.get_config(skip_validation=True)
         if not syst or build_config.system == syst:
             assert getattr(ns, attr) == val or val in getattr(ns, attr)
