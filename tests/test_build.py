@@ -5,7 +5,9 @@ from platform import machine, python_compiler
 from pytest import mark, raises
 from _pytest.capture import CaptureFixture
 from _pytest.raises import RaisesExc
+from _pytest.monkeypatch import MonkeyPatch
 
+from pydeployment import SENSITIVE_KEYS
 from pydeployment.build import Build
 
 from . import TmpFile
@@ -290,17 +292,28 @@ def test_build_format_options_redacts_sensitive(build: Build) -> None:
     """
     Checks that `_format_options` hides sensitive values.
 
-    With `CERT` set to a recognizable value, the rendered options
-    must not contain that value.
+    Every key in `SENSITIVE_KEYS` is set to a recognizable value and
+    the rendered options must not contain any of them. A `PYI_ARGS`
+    list containing a password flag must be redacted as well.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     """
-    # Set a sensitive option to a value that is easy to detect
-    build.config.CERT = "super-secret-cert"
+    # ===== BEGIN CHANGE =====
+    # # Set a sensitive option to a value that is easy to detect
+    # build.config.CERT = "super-secret-cert"
+    # options = build._format_options()
+    # # The raw sensitive value must not be rendered
+    # assert "super-secret-cert" not in options
+    # ===== END CHANGE =====
+    # Give every sensitive option a value that is easy to detect
+    for key in SENSITIVE_KEYS:
+        setattr(build.config, key, f"super-secret-{key}")
+    # Put a secret on the PyInstaller command line as well
+    build.config.PYI_ARGS = ["--password", "super-secret-pyi"]
     options = build._format_options()
-    # The raw sensitive value must not be rendered
-    assert "super-secret-cert" not in options
+    # No raw sensitive value must be rendered
+    assert "super-secret" not in options
 
 
 @mark.order(4)
@@ -373,3 +386,80 @@ def test_build_move_app(
     """
     _, p = tmp_file(path="tmp.txt")
     assert build._move_app(p) == 0
+
+
+@mark.order(4)
+def test_build_run_success(
+        build: Build,
+        tmp_file: TmpFile,
+        monkeypatch: MonkeyPatch
+    ) -> None:
+    """
+    Checks that `run` sequences the build steps and returns `0`.
+
+    Every step that touches the filesystem or spawns PyInstaller is
+    replaced with a stub returning success, and `run` must return `0`
+    after calling validation, environment setup, packaging, cleaning
+    and the final move.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record the order in which the steps are called
+    calls = []
+    # A package path the stubbed move step can consume
+    _, p = tmp_file(path="tmp.txt")
+    with monkeypatch.context() as m:
+        # Stub the path validation step
+        m.setattr(build, "_validate_paths", lambda: calls.append("validate") or 0)
+        # Stub virtual environment creation
+        m.setattr(build, "_set_up_venv", lambda: calls.append("venv") or 0)
+        # Stub packaging
+        m.setattr(build, "make_app", lambda: calls.append("make") or p)
+        # Stub artifact cleanup
+        m.setattr(build, "_clean", lambda: calls.append("clean") or 0)
+        # Stub the final move
+        m.setattr(build, "_move_app", lambda package: calls.append("move") or 0)
+        assert build.run() == 0
+    # Validation must happen before anything is built
+    assert calls[0] == "validate"
+    # All steps must have run, ending with the move
+    assert calls == ["validate", "venv", "make", "clean", "move"]
+
+
+@mark.order(4)
+def test_build_run_declined_confirmation(
+        build: Build,
+        monkeypatch: MonkeyPatch
+    ) -> None:
+    """
+    Checks that `run` aborts when the build is not confirmed.
+
+    `NO_CONFIRM` is removed so the prompt is shown, `input` is
+    replaced with a stub answering `n`, and `make_app` is replaced
+    with a stub that fails the test if called. `run` must return `1`
+    without starting a build.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A build must never start after a declined prompt
+    def fail() -> str:
+        # Reaching packaging means the prompt was ignored
+        raise AssertionError("Build started without confirmation")
+    with monkeypatch.context() as m:
+        # Enable the confirmation prompt
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Validate paths successfully so the prompt is reached
+        m.setattr(build, "_validate_paths", lambda: 0)
+        # Answer the prompt with `n`
+        m.setattr("builtins.input", lambda _: "n")
+        # Guard against building anyway
+        m.setattr(build, "make_app", fail)
+        assert build.run() == 1
