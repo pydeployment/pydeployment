@@ -55,18 +55,70 @@ def test_build_config_is_set(
 
 
 @mark.order(3)
-def test_build_config_get_config_from_env() -> None:
+def test_build_config_get_config_from_env(
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
     """
     Checks that `_get_config_from_env` reads the environment file.
 
-    When `ENV_FILE` is set the returned dictionary must not be empty,
-    and when it is unset the result must be an empty dictionary.
+    With `ENV_FILE` unset the result must be an empty dictionary. When
+    `ENV_FILE` points at a temporary environment file the values in
+    that file must be returned.
+
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
     """
-    config = BuildConfig._get_config_from_env()
-    if "ENV_FILE" in environ.keys():
-        assert config != {}
-    else:
-        assert config == {}
+    # Write an environment file into a temporary directory
+    d, _ = tmp_file(dir_="env", path=".env")
+    env_file = f"{d}/.env"
+    with open(env_file, "w", encoding="utf-8") as f:
+        f.write("FILENAME=envname\n")
+    with monkeypatch.context() as m:
+        # No ENV_FILE means an empty configuration
+        m.delenv("ENV_FILE", raising=False)
+        assert BuildConfig._get_config_from_env() == {}
+        # Point the loader at the temporary environment file
+        m.setenv("ENV_FILE", env_file)
+        config = BuildConfig._get_config_from_env()
+        # The value from the file must be loaded
+        assert config["FILENAME"] == "envname"
+
+
+@mark.order(3)
+def test_build_config_get_config_cli_overrides_env(
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that a non-empty command line value overrides the env file.
+
+    The environment file supplies `FILENAME=envname` while the command
+    line supplies `--filename name`; the command line value must win.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    with monkeypatch.context() as m:
+        # Supply a filename only through the environment file
+        m.setattr(
+            BuildConfig,
+            "_get_config_from_env",
+            lambda: {"FILENAME": "envname"}
+        )
+        # Set the same option to a non-empty value on the command line
+        m.setattr(
+            "pydeployment.build_config.argv",
+            ["pydeploy", "--filename", "name", "tmp.py"]
+        )
+        config = build_config.get_config(skip_validation=True)
+    assert isinstance(config, Namespace)
+    # A non-empty command line value must override the environment
+    assert config.FILENAME == "name"
 
 
 @mark.order(3)
