@@ -73,11 +73,11 @@ def test_redact_command(
     )
 )
 def test_run_command(
-        run_cmd: Callable[[list], Iterator[str]],
-        command: list,
-        output: str,
-        exception: does_not_raise | RaisesExc
-    ) -> None:
+    run_cmd: Callable[[list], Iterator[str]],
+    command: list,
+    output: str,
+    exception: does_not_raise | RaisesExc
+) -> None:
     """
     Checks that `run_command` streams output and reports failures.
 

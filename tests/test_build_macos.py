@@ -33,10 +33,10 @@ def test_build_macos(build_macos: BuildMacos) -> None:
 @macos
 @mark.skipif(not exists(".env"), reason="Notarization info not found.")
 def test_build_macos_notarize_app(
-        build_macos: BuildMacos,
-        build_config: BuildConfig,
-        tmp_file: TmpFile
-    ) -> None:
+    build_macos: BuildMacos,
+    build_config: BuildConfig,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks notarization of a signed app bundle.
 
@@ -67,9 +67,9 @@ def test_build_macos_notarize_app(
 @mark.order(6)
 @macos
 def test_build_macos_build_dmg(
-        build_macos: BuildMacos,
-        tmp_file: TmpFile
-    ) -> None:
+    build_macos: BuildMacos,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks that a disk image is produced.
 
@@ -91,10 +91,10 @@ def test_build_macos_build_dmg(
 @mark.order(6)
 @macos
 def test_build_macos_make_app_from_appdir(
-        build_macos: BuildMacos,
-        monkeypatch: MonkeyPatch,
-        tmp_file: TmpFile
-    ) -> None:
+    build_macos: BuildMacos,
+    monkeypatch: MonkeyPatch,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks that an app directory becomes a DMG.
 
@@ -120,9 +120,7 @@ def test_build_macos_make_app_from_appdir(
 
 @mark.order(6)
 @macos
-def test_build_macos_sub(
-        tmp_file: TmpFile
-    ) -> None:
+def test_build_macos_sub(tmp_file: TmpFile) -> None:
     """
     Checks that `_sub` rewrites the value in a file.
 
@@ -173,9 +171,9 @@ def test_build_macos_make_app(build_macos: BuildMacos) -> None:
 @mark.order(6)
 @macos
 def test_build_macos_make_arc_from_appdir(
-        build_macos: BuildMacos,
-        tmp_file: TmpFile
-    ) -> None:
+    build_macos: BuildMacos,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks that an app directory becomes an archive.
 

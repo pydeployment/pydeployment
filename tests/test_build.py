@@ -83,10 +83,10 @@ def test_build_override_platform_vars(build: Build) -> None:
     )
 )
 def test_build_validate_pyi_arg(
-        build: Build,
-        pyi_args: list[str],
-        result: str
-    ) -> None:
+    build: Build,
+    pyi_args: list[str],
+    result: str
+) -> None:
     """
     Checks how `validate_pyi_arg(["-o", "--option"], "opt")` edits
     `PYI_ARGS`.
@@ -147,9 +147,7 @@ def test_build_is_set_empty_values(build: Build) -> None:
 
 
 @mark.order(4)
-def test_build_calc_dir_size(
-        tmp_file: TmpFile
-    ) -> None:
+def test_build_calc_dir_size(tmp_file: TmpFile) -> None:
     """
     Checks that `calc_dir_size` returns an integer size.
 
@@ -172,11 +170,11 @@ def test_build_calc_dir_size(
     )
 )
 def test_build_run_command(
-        build: Build,
-        command: list,
-        output: str,
-        exception: does_not_raise | RaisesExc
-    ) -> None:
+    build: Build,
+    command: list,
+    output: str,
+    exception: does_not_raise | RaisesExc
+) -> None:
     """
     Checks that `Build.run_command` returns a command's output and
     propagates failures.
@@ -202,10 +200,10 @@ def test_build_run_command(
 
 @mark.order(4)
 def test_build_run_pyinstaller(
-        build: Build,
-        tmp_file: TmpFile,
-        capfd: CaptureFixture
-    ) -> None:
+    build: Build,
+    tmp_file: TmpFile,
+    capfd: CaptureFixture
+) -> None:
     """
     Checks that a PyInstaller run completes successfully.
 
@@ -229,10 +227,7 @@ def test_build_run_pyinstaller(
 
 
 @mark.order(4)
-def test_build_validate_paths(
-        build: Build,
-        tmp_file: TmpFile
-    ) -> None:
+def test_build_validate_paths(build: Build, tmp_file: TmpFile) -> None:
     """
     Checks that `_validate_paths` accepts existing paths.
 
@@ -250,10 +245,7 @@ def test_build_validate_paths(
 
 
 @mark.order(4)
-def test_build_validate_paths_missing(
-    build: Build,
-    tmp_file: TmpFile
-) -> None:
+def test_build_validate_paths_missing(build: Build, tmp_file: TmpFile) -> None:
     """
     Checks that `_validate_paths` rejects a missing configured path.
 
@@ -331,11 +323,7 @@ def test_build_confirm_delete_dirs(build: Build) -> None:
 
 
 @mark.order(4)
-def test_build_set_up_venv(
-        build: Build,
-        tmp_file: TmpFile,
-        py: str
-    ) -> None:
+def test_build_set_up_venv(build: Build, tmp_file: TmpFile, py: str) -> None:
     """
     Checks that `_set_up_venv` creates a usable interpreter.
 
@@ -369,10 +357,7 @@ def test_build_clean(build: Build) -> None:
 
 
 @mark.order(4)
-def test_build_move_app(
-        build: Build,
-        tmp_file: TmpFile
-    ) -> None:
+def test_build_move_app(build: Build, tmp_file: TmpFile) -> None:
     """
     Checks that `_move_app` moves a package into the output directory.
 
@@ -390,10 +375,10 @@ def test_build_move_app(
 
 @mark.order(4)
 def test_build_run_success(
-        build: Build,
-        tmp_file: TmpFile,
-        monkeypatch: MonkeyPatch
-    ) -> None:
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
     """
     Checks that `run` sequences the build steps and returns `0`.
 
@@ -433,9 +418,9 @@ def test_build_run_success(
 
 @mark.order(4)
 def test_build_run_declined_confirmation(
-        build: Build,
-        monkeypatch: MonkeyPatch
-    ) -> None:
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
     """
     Checks that `run` aborts when the build is not confirmed.
 

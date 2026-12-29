@@ -1,7 +1,6 @@
 from argparse import Namespace
 from collections.abc import Callable, Iterator
 from logging import Logger
-from os import environ
 from os.path import abspath, exists
 from platform import system
 
@@ -134,10 +133,10 @@ def build_config() -> BuildConfig:
 
 @fixture
 def config(
-        build_config: BuildConfig,
-        tmp_file: TmpFile,
-        monkeypatch: MonkeyPatch
-    ) -> Namespace | int:
+    build_config: BuildConfig,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> Namespace | int:
     """
     Builds a configuration namespace for a throwaway project.
 

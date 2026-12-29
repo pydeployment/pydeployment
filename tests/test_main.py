@@ -9,11 +9,11 @@ from pydeployment.build_config import BuildConfig
 
 @mark.order(-1)
 def test_main(
-        main: Callable[[], int],
-        mock_build_config: BuildConfig,
-        monkeypatch: MonkeyPatch,
-        config: Namespace
-    ) -> None:
+    main: Callable[[], int],
+    mock_build_config: BuildConfig,
+    monkeypatch: MonkeyPatch,
+    config: Namespace
+) -> None:
     """
     Checks that the entry point runs a platform build to completion.
 
@@ -38,10 +38,10 @@ def test_main(
 
 @mark.order(-1)
 def test_main_invalid_config(
-        main: Callable[[], int],
-        mock_build_config: BuildConfig,
-        monkeypatch: MonkeyPatch
-    ) -> None:
+    main: Callable[[], int],
+    mock_build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
     """
     Checks that `main` returns configuration validation errors.
 
@@ -72,13 +72,13 @@ def test_main_invalid_config(
     )
 )
 def test_main_dispatch(
-        main: Callable[[], int],
-        mock_build_config: BuildConfig,
-        monkeypatch: MonkeyPatch,
-        config: Namespace,
-        system: str,
-        build_name: str
-    ) -> None:
+    main: Callable[[], int],
+    mock_build_config: BuildConfig,
+    monkeypatch: MonkeyPatch,
+    config: Namespace,
+    system: str,
+    build_name: str
+) -> None:
     """
     Checks that `main` constructs the build class for the host system.
 
@@ -131,13 +131,13 @@ def test_main_dispatch(
     )
 )
 def test_main_propagates_build_failure(
-        main: Callable[[], int],
-        mock_build_config: BuildConfig,
-        monkeypatch: MonkeyPatch,
-        config: Namespace,
-        system: str,
-        build_name: str
-    ) -> None:
+    main: Callable[[], int],
+    mock_build_config: BuildConfig,
+    monkeypatch: MonkeyPatch,
+    config: Namespace,
+    system: str,
+    build_name: str
+) -> None:
     """
     Checks that `main` returns a failing build's return code.
 

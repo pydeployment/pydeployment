@@ -33,10 +33,10 @@ def test_build_config(build_config: BuildConfig) -> None:
     )
 )
 def test_build_config_is_set(
-        key: str,
-        dict_: dict[str, str | list[str]],
-        result: bool
-    ) -> None:
+    key: str,
+    dict_: dict[str, str | list[str]],
+    result: bool
+) -> None:
     """
     Checks `is_set` for present, empty and missing keys.
 
@@ -71,9 +71,9 @@ def test_build_config_get_config_from_env() -> None:
 
 @mark.order(3)
 def test_build_config_get_config_from_argv(
-        build_config: BuildConfig,
-        monkeypatch: MonkeyPatch
-    ) -> None:
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
     """
     Checks that `_get_config_from_argv` parses the supplied command
     line.
@@ -115,11 +115,11 @@ def test_build_config_get_config_from_argv(
     )
 )
 def test_build_config_validate_target(
-        build_config: BuildConfig,
-        tmp_file: TmpFile,
-        target: str,
-        code: int
-    ) -> None:
+    build_config: BuildConfig,
+    tmp_file: TmpFile,
+    target: str,
+    code: int
+) -> None:
     """
     Checks that `_validate_target` detects missing targets.
 
@@ -152,9 +152,9 @@ def test_build_config_validate_target(
     )
 )
 def test_build_config_handle_target(
-        target: list[str],
-        output: tuple[str, list[str]]
-    ) -> None:
+    target: list[str],
+    output: tuple[str, list[str]]
+) -> None:
     """
     Checks that `_handle_target` splits the target from the PyInstaller
     arguments.
@@ -182,10 +182,7 @@ def test_build_config_handle_target(
         ("test.py", "PY")
     )
 )
-def test_build_config_handle_defaults(
-        target: str,
-        mode: str
-    ) -> None:
+def test_build_config_handle_defaults(target: str, mode: str) -> None:
     """
     Checks that `_handle_defaults` derives values from the target name.
 
@@ -243,12 +240,12 @@ def test_build_config_handle_defaults(
     )
 )
 def test_build_config_get_config(
-        build_config: BuildConfig,
-        monkeypatch: MonkeyPatch,
-        attr: str,
-        val: str | bool | list,
-        syst: str | None
-    ) -> None:
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch,
+    attr: str,
+    val: str | bool | list,
+    syst: str | None
+) -> None:
     """
     Checks that `get_config` returns the expected value for each
     configuration attribute.
@@ -280,9 +277,9 @@ def test_build_config_get_config(
 
 @mark.order(3)
 def test_build_config_cli_precedence_over_env(
-        build_config: BuildConfig,
-        monkeypatch: MonkeyPatch
-    ) -> None:
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
     """
     Checks that command-line values override environment-file values.
 
@@ -317,9 +314,9 @@ def test_build_config_cli_precedence_over_env(
 
 @mark.order(3)
 def test_build_config_empty_cli_value_keeps_env(
-        build_config: BuildConfig,
-        monkeypatch: MonkeyPatch
-    ) -> None:
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
     """
     Checks that an unset command-line option does not erase an
     environment-file value.
@@ -353,9 +350,9 @@ def test_build_config_empty_cli_value_keeps_env(
 
 @mark.order(3)
 def test_build_config_get_config_invalid_target(
-        build_config: BuildConfig,
-        monkeypatch: MonkeyPatch
-    ) -> None:
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
     """
     Checks that `get_config` returns a validation error code.
 
@@ -382,9 +379,9 @@ def test_build_config_get_config_invalid_target(
 
 @mark.order(3)
 def test_build_config_get_config_from_env_target(
-        tmp_file: TmpFile,
-        monkeypatch: MonkeyPatch
-    ) -> None:
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
     """
     Checks that an environment-file target is coerced to a list and
     that `PYI_ARGS` is removed.

@@ -71,12 +71,12 @@ from pydeployment.arg_parser import ArgParser
     )
 )
 def test_arg_parser(
-        arg_parser: ArgParser,
-        capsys: CaptureFixture,
-        input_: list[str],
-        attr: str,
-        result: str | Ns
-    ) -> None:
+    arg_parser: ArgParser,
+    capsys: CaptureFixture,
+    input_: list[str],
+    attr: str,
+    result: str | Ns
+) -> None:
     """
     Checks that `ArgParser.parse_args` stores every option under the
     expected attribute.
@@ -116,12 +116,14 @@ def test_arg_parser_platform_scoping() -> None:
     Checks that platform-specific options are only registered for
     their own platform.
 
-    A Linux parser must reject the macOS-only `--cert` option and a
-    Windows parser must reject the Linux-only `--appdata` option.
+    A Linux parser must reject the macOS-only `--cert` option
+    A Windows parser must reject the Linux-only `--appdata` option
+    A macOS parser must reject the Windows-only `--nsis` option
 
     """
     linux_parser = ArgParser("Linux")
     windows_parser = ArgParser("Windows")
+    macos_parser = ArgParser("Darwin")
     # Parsing a macOS-only option on Linux must exit with an error
     try:
         linux_parser.parse_args(["--cert", "x"])
@@ -136,3 +138,10 @@ def test_arg_parser_platform_scoping() -> None:
     except SystemExit:
         windows_failed = True
     assert windows_failed
+    # Parsing a Windows-only option on macOS must exit with an error
+    try:
+        macos_parser.parse_args(["--nsis", "x"])
+        macos_failed = False
+    except SystemExit:
+        macos_failed = True
+    assert macos_failed

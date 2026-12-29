@@ -25,11 +25,7 @@ class TmpFile:
         """
         self._tmp_path = tmp_path
 
-    def __call__(
-            self,
-            dir_: str = "tmp",
-            path: str | None = None
-        ) -> tuple:
+    def __call__(self, dir_: str = "tmp", path: str | None = None) -> tuple:
         """
         Creates a temporary directory and, optionally, a file inside
         it.
