@@ -70,20 +70,40 @@ def test_build_config_get_config_from_env() -> None:
 
 
 @mark.order(3)
-def test_build_config_get_config_from_argv(build_config: BuildConfig) -> None:
+def test_build_config_get_config_from_argv(
+        build_config: BuildConfig,
+        monkeypatch: MonkeyPatch
+    ) -> None:
     """
-    Checks that `_get_config_from_argv` parses the current process
-    arguments.
+    Checks that `_get_config_from_argv` parses the supplied command
+    line.
 
-    Ignoring the target, the only non-empty value must be the default
-    `LOG` level of `INFO`.
+    The process arguments are replaced with a fixed command line
+    carrying a target and a filename, and the returned dictionary
+    must contain that filename, the default `LOG` level of `INFO`,
+    and an empty `PYI_ARGS` list.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
     """
-    config = build_config._get_config_from_argv()
-    config = {k: v for k, v in config.items() if v and k != "TARGET"}
-    assert config == {"LOG": "INFO"}
+    with monkeypatch.context() as m:
+        # Pin the command line so the test does not depend on how
+        # pytest itself was invoked
+        m.setattr(
+            "pydeployment.build_config.argv",
+            ["pydeploy", "--filename", "name", "tmp.py"]
+        )
+        config = build_config._get_config_from_argv()
+        # The command line option must be parsed
+        assert config["FILENAME"] == "name"
+        # The target must be parsed
+        assert config["TARGET"] == ["tmp.py"]
+        # The default log level must be applied
+        assert config["LOG"] == "INFO"
+        # No arguments after `--` means an empty PyInstaller argument list
+        assert config["PYI_ARGS"] == []
 
 
 @mark.order(3)
