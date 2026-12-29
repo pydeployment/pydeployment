@@ -58,9 +58,9 @@ def test_build_linux_get_appimage_runtime(build_linux: BuildLinux) -> None:
 @mark.order(5)
 @linux
 def test_build_linux_make_desktop_file(
-        build_linux: BuildLinux,
-        tmp_file: TmpFile
-    ) -> None:
+    build_linux: BuildLinux,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks that the desktop entry and its symbolic link are created.
 
@@ -83,9 +83,9 @@ def test_build_linux_make_desktop_file(
 @mark.order(5)
 @linux
 def test_build_linux_add_appdata(
-        build_linux: BuildLinux,
-        tmp_file: TmpFile
-    ) -> None:
+    build_linux: BuildLinux,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks that the AppStream metadata file is copied into the app
     directory.
@@ -109,9 +109,9 @@ def test_build_linux_add_appdata(
 @mark.order(5)
 @linux
 def test_build_linux_make_app_from_appdir(
-        build_linux: BuildLinux,
-        tmp_file: TmpFile
-    ) -> None:
+    build_linux: BuildLinux,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks that an app directory becomes an AppImage.
 
@@ -147,9 +147,9 @@ def test_build_linux_make_app(build_linux: BuildLinux) -> None:
 @mark.order(5)
 @linux
 def test_build_linux_make_arc_from_appdir(
-        build_linux: BuildLinux,
-        tmp_file: TmpFile
-    ) -> None:
+    build_linux: BuildLinux,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks that an app directory becomes an archive.
 

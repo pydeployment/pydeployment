@@ -168,11 +168,11 @@ class Build:
         return max((directory + contents + 1023) // 1024, 1024)
 
     def run_command(
-            self,
-            cmd: list[str],
-            method: Callable[[str], None] | None=None,
-            **kwargs: object
-        ) -> str:
+        self,
+        cmd: list[str],
+        method: Callable[[str], None] | None=None,
+        **kwargs: object
+    ) -> str:
         """
         Executes `cmd` in a subprocess and returns its output as a
         string.

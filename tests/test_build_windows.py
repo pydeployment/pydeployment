@@ -43,9 +43,9 @@ def test_build_windows_get_makensis(build_windows: BuildWindows) -> None:
 @mark.order(7)
 @windows
 def test_build_windows_make_app_from_appdir(
-        build_windows: BuildWindows,
-        tmp_file: TmpFile
-    ) -> None:
+    build_windows: BuildWindows,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks that an app directory becomes an installer.
 
@@ -84,9 +84,9 @@ def test_build_windows_make_app(build_windows: BuildWindows) -> None:
 @mark.order(7)
 @windows
 def test_build_windows_make_arc_from_appdir(
-        build_windows: BuildWindows,
-        tmp_file: TmpFile
-    ) -> None:
+    build_windows: BuildWindows,
+    tmp_file: TmpFile
+) -> None:
     """
     Checks that an app directory becomes a `.zip` archive.
 
