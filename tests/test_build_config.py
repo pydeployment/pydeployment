@@ -1,3 +1,4 @@
+from argparse import Namespace
 from os import environ
 
 from pytest import mark
@@ -255,3 +256,138 @@ def test_build_config_get_config(
         ns = build_config.get_config(skip_validation=True)
         if not syst or build_config.system == syst:
             assert getattr(ns, attr) == val or val in getattr(ns, attr)
+
+
+@mark.order(3)
+def test_build_config_cli_precedence_over_env(
+        build_config: BuildConfig,
+        monkeypatch: MonkeyPatch
+    ) -> None:
+    """
+    Checks that command-line values override environment-file values.
+
+    The environment file supplies `FILENAME` and `VERSION`; the command
+    line supplies only `FILENAME`. The command-line value must win while
+    the environment-only `VERSION` must be preserved.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    with monkeypatch.context() as m:
+        # Provide an environment configuration containing two values
+        m.setattr(
+            BuildConfig,
+            "_get_config_from_env",
+            lambda: {"FILENAME": "envname", "VERSION": "1.0"}
+        )
+        # Provide a command-line value for only one of them
+        m.setattr(
+            "pydeployment.build_config.argv",
+            ["pydeploy", "--filename", "cliname", "tmp.py"]
+        )
+        config = build_config.get_config(skip_validation=True)
+    assert isinstance(config, Namespace)
+    # The command-line value wins
+    assert config.FILENAME == "cliname"
+    # The environment-only value survives
+    assert config.VERSION == "1.0"
+
+
+@mark.order(3)
+def test_build_config_empty_cli_value_keeps_env(
+        build_config: BuildConfig,
+        monkeypatch: MonkeyPatch
+    ) -> None:
+    """
+    Checks that an unset command-line option does not erase an
+    environment-file value.
+
+    The environment file sets `FILENAME`; the command line omits it.
+    `get_config` must retain the environment value rather than
+    replacing it with an empty value.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    with monkeypatch.context() as m:
+        # Supply a filename only through the environment file
+        m.setattr(
+            BuildConfig,
+            "_get_config_from_env",
+            lambda: {"FILENAME": "envname"}
+        )
+        # The command line does not set `--filename`
+        m.setattr(
+            "pydeployment.build_config.argv",
+            ["pydeploy", "tmp.py"]
+        )
+        config = build_config.get_config(skip_validation=True)
+    assert isinstance(config, Namespace)
+    # The environment value must survive
+    assert config.FILENAME == "envname"
+
+
+@mark.order(3)
+def test_build_config_get_config_invalid_target(
+        build_config: BuildConfig,
+        monkeypatch: MonkeyPatch
+    ) -> None:
+    """
+    Checks that `get_config` returns a validation error code.
+
+    When the target does not exist and validation is not skipped,
+    `get_config` must return the non-zero code from
+    `_validate_target` instead of a namespace.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    with monkeypatch.context() as m:
+        # Ensure no repository `.env` supplies a valid target
+        m.delitem(environ, "ENV_FILE", raising=False)
+        # Point the parser at a file that does not exist
+        m.setattr(
+            "pydeployment.build_config.argv",
+            ["pydeploy", "does-not-exist.py"]
+        )
+        result = build_config.get_config()
+    assert result == 1
+
+
+@mark.order(3)
+def test_build_config_get_config_from_env_target(
+        tmp_file: TmpFile,
+        monkeypatch: MonkeyPatch
+    ) -> None:
+    """
+    Checks that an environment-file target is coerced to a list and
+    that `PYI_ARGS` is removed.
+
+    A temporary `.env` file sets `TARGET` to a single string and
+    `PYI_ARGS` to a string. `_get_config_from_env` must return the
+    target as a one-element list and must not expose `PYI_ARGS`.
+
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Create a temporary directory and write a `.env` file inside it
+    d = tmp_file(dir_="env")[0]
+    env_file = f"{d}/.env"
+    with open(env_file, "w", encoding="utf-8") as f:
+        f.write("TARGET=app.py\nPYI_ARGS=--onefile\n")
+    with monkeypatch.context() as m:
+        # Point the loader at the temporary environment file
+        m.setenv("ENV_FILE", env_file)
+        config = BuildConfig._get_config_from_env()
+    # A string target must be wrapped in a list
+    assert config["TARGET"] == ["app.py"]
+    # `PYI_ARGS` is not supported in the environment file
+    assert "PYI_ARGS" not in config

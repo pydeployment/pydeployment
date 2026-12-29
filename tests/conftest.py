@@ -38,7 +38,9 @@ def change_test_dir(tmp_path: PosixPath, monkeypatch: MonkeyPatch) -> None:
     :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
     """
     if exists(".env"):
-        environ["ENV_FILE"] = abspath(".env")
+        monkeypatch.setenv("ENV_FILE", abspath(".env"))
+    else:
+        monkeypatch.delenv("ENV_FILE", raising=False)
     monkeypatch.chdir(tmp_path)
 
 
