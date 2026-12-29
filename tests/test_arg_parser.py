@@ -108,3 +108,31 @@ def test_arg_parser(
     else:
         output = capsys.readouterr()
         assert result in output.out or result in output.err
+
+
+@mark.order(1)
+def test_arg_parser_platform_scoping() -> None:
+    """
+    Checks that platform-specific options are only registered for
+    their own platform.
+
+    A Linux parser must reject the macOS-only `--cert` option and a
+    Windows parser must reject the Linux-only `--appdata` option.
+
+    """
+    linux_parser = ArgParser("Linux")
+    windows_parser = ArgParser("Windows")
+    # Parsing a macOS-only option on Linux must exit with an error
+    try:
+        linux_parser.parse_args(["--cert", "x"])
+        linux_failed = False
+    except SystemExit:
+        linux_failed = True
+    assert linux_failed
+    # Parsing a Linux-only option on Windows must exit with an error
+    try:
+        windows_parser.parse_args(["--appdata", "x"])
+        windows_failed = False
+    except SystemExit:
+        windows_failed = True
+    assert windows_failed

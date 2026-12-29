@@ -28,6 +28,25 @@ def test_build(build: Build) -> None:
 
 
 @mark.order(4)
+def test_build_version(build: Build) -> None:
+    """
+    Checks that `VERSION` is included in the package name.
+
+    When `VERSION` is set, the package name must be `FILENAME`,
+    the version and the machine architecture separated by hyphens.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    # Add a version to the configuration used by this build
+    build.config.VERSION = "1.2.3"
+    # Reconstruct the build so the package name is derived again
+    package = Build(build.config).package
+    # The version must appear between filename and architecture
+    assert package == f"tmp-1.2.3-{machine()}"
+
+
+@mark.order(4)
 def test_build_override_platform_vars(build: Build) -> None:
     """
     Checks that `override_platform_vars("LINUX_")` copies the prefixed
@@ -104,6 +123,25 @@ def test_build_is_set(build: Build) -> None:
     assert not build.is_set("ARG")
     build.config.ARG = "arg"
     assert build.is_set("ARG")
+
+
+@mark.order(4)
+def test_build_is_set_empty_values(build: Build) -> None:
+    """
+    Checks that `is_set` treats empty strings and lists as unset.
+
+    Empty containers are documented as unset values and must not be
+    treated as configured options.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    # An empty string is not a configured value
+    build.config.ARG = ""
+    assert not build.is_set("ARG")
+    # An empty list is not a configured value
+    build.config.ARG = []
+    assert not build.is_set("ARG")
 
 
 @mark.order(4)
@@ -210,6 +248,29 @@ def test_build_validate_paths(
 
 
 @mark.order(4)
+def test_build_validate_paths_missing(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_validate_paths` rejects a missing configured path.
+
+    A configured `LICENSE` path that does not exist must produce a
+    non-zero return code.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    """
+    # Create a directory so the missing path is clearly absent
+    d, _ = tmp_file(dir_="paths", path="tmp.txt")
+    build.config.LICENSE = f"{d}/missing.txt"
+    # Validation must fail for a non-existent configured file
+    assert build._validate_paths() != 0
+
+
+@mark.order(4)
 def test_build_format_options(build: Build) -> None:
     """
     Checks the shape of the rendered build summary.
@@ -222,6 +283,24 @@ def test_build_format_options(build: Build) -> None:
     options = build._format_options()
     assert options.startswith("OPTIONS:\n{\n")
     assert options.endswith("}")
+
+
+@mark.order(4)
+def test_build_format_options_redacts_sensitive(build: Build) -> None:
+    """
+    Checks that `_format_options` hides sensitive values.
+
+    With `CERT` set to a recognizable value, the rendered options
+    must not contain that value.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    # Set a sensitive option to a value that is easy to detect
+    build.config.CERT = "super-secret-cert"
+    options = build._format_options()
+    # The raw sensitive value must not be rendered
+    assert "super-secret-cert" not in options
 
 
 @mark.order(4)
