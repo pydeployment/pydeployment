@@ -15,11 +15,11 @@ class BuildConfig:
 
     Values are read from the environment file and from the command
     line, merged so that explicit command-line values take precedence,
-    checked so that every requested target file exists, split into the
-    target and trailing PyInstaller arguments, and completed with
-    derived defaults such as `MODE`, `FILENAME`, `ID` and `OUTDIR`.
-    `system` is remembered so that `ArgParser` only registers the
-    options valid on that platform.
+    checked so that every requested target file exists, and split into
+    the target and trailing PyInstaller arguments. Then, the values are
+    completed with derived defaults such as `MODE`, `FILENAME`, `ID`,
+    and `OUTDIR`. `system` is remembered so that `ArgParser` only
+    registers the options valid on that platform.
 
     :param system: Name of system OS (`Linux`, `Darwin`, or `Windows`)
     :type system: str
@@ -153,7 +153,8 @@ class BuildConfig:
         The first entry becomes the single `TARGET` value while any
         further entries are treated as PyInstaller arguments and
         prepended to the existing `PYI_ARGS` list. `config` is modified
-        in place and `0` is returned.
+        in place and `0` is returned. Returns `1` when `TARGET` is
+        empty.
 
         :param config: Configuration dictionary
         :type config: dict
@@ -161,6 +162,8 @@ class BuildConfig:
         :rtype: int
         """
         targets = config["TARGET"]
+        if not targets:
+            return 1
         config["TARGET"] = targets[0]
         args = targets[1:]
         if args:
@@ -241,7 +244,9 @@ class BuildConfig:
             if result:
                 return result
         # Handle target file
-        self._handle_target(config)
+        result = self._handle_target(config)
+        if result:
+            return result
         # Handle defaults
         BuildConfig._handle_defaults(config)
         return Namespace(**config)
