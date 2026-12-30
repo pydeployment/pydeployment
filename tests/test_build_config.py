@@ -159,6 +159,35 @@ def test_build_config_get_config_from_argv(
 
 
 @mark.order(3)
+def test_build_config_get_config_from_argv_pyi_args(
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that arguments after `--` are collected into `PYI_ARGS`.
+
+    Command line options before the separator must still be parsed as
+    PyDeployment options, while everything after it must be passed
+    through verbatim as PyInstaller arguments.
+    """
+    with monkeypatch.context() as m:
+        # Supply normal options followed by a PyInstaller separator
+        m.setattr(
+            "pydeployment.build_config.argv",
+            [
+                "pydeploy", "--filename", "name", "tmp.py",
+                "--", "--onefile", "--windowed"
+            ]
+        )
+        config = build_config._get_config_from_argv()
+    # Options before `--` are parsed normally
+    assert config["FILENAME"] == "name"
+    assert config["TARGET"] == ["tmp.py"]
+    # Options after `--` are preserved for PyInstaller
+    assert config["PYI_ARGS"] == ["--onefile", "--windowed"]
+
+
+@mark.order(3)
 @mark.parametrize(
     "target,code",
     (
@@ -257,6 +286,32 @@ def test_build_config_handle_defaults(target: str, mode: str) -> None:
 
 
 @mark.order(3)
+def test_build_config_handle_defaults_preserves_values() -> None:
+    """
+    Checks that `_handle_defaults` keeps explicit configuration values.
+
+    When `FILENAME`, `ID`, `OUTDIR`, `APPNAME` and `PUBLISHER` are
+    already set, `_handle_defaults` must not overwrite them with the
+    target-derived defaults.
+    """
+    input_ = {
+        "TARGET": "app.py",
+        "FILENAME": "custom",
+        "ID": "com.example.custom",
+        "OUTDIR": "out",
+        "APPNAME": "Custom App",
+        "PUBLISHER": "Custom Publisher",
+        "AUTHOR": "Author"
+    }
+    output = {
+        **input_,
+        "MODE": "PY"
+    }
+    assert BuildConfig._handle_defaults(input_) == 0
+    assert input_ == output
+
+
+@mark.order(3)
 @mark.parametrize(
     "attr,val,syst",
     (
@@ -264,9 +319,9 @@ def test_build_config_handle_defaults(target: str, mode: str) -> None:
         ("NO_CONFIRM", False, None),
         ("NO_CLEAN", False, None),
         ("ARCHIVE", False, None),
-        ("FILENAME", "", None),
-        ("APPNAME", "", None),
-        ("ID", "id.not.found.", None),
+        ("FILENAME", "tmp", None),
+        ("APPNAME", "tmp", None),
+        ("ID", "id.not.found.tmp", None),
         ("VERSION", None, None),
         ("AUTHOR", None, None),
         ("PUBLISHER", None, None),
@@ -324,7 +379,7 @@ def test_build_config_get_config(
         m.setattr("pydeployment.build_config.argv", ["pydeploy", "tmp.py"])
         ns = build_config.get_config(skip_validation=True)
         if not syst or build_config.system == syst:
-            assert getattr(ns, attr) == val or val in getattr(ns, attr)
+            assert getattr(ns, attr) == val
 
 
 @mark.order(3)
@@ -426,6 +481,31 @@ def test_build_config_get_config_invalid_target(
             ["pydeploy", "does-not-exist.py"]
         )
         result = build_config.get_config()
+    assert result == 1
+
+
+@mark.order(3)
+def test_build_config_get_config_empty_target(
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `get_config` fails when no target is supplied.
+
+    With an empty environment file and a command line that omits the
+    positional target, `_handle_target` must report failure and
+    `get_config` must return `1` instead of building a namespace.
+    """
+    with monkeypatch.context() as m:
+        # Ensure the environment file supplies no target
+        m.setattr(
+            BuildConfig,
+            "_get_config_from_env",
+            lambda: {}
+        )
+        # Command line supplies no positional target
+        m.setattr("pydeployment.build_config.argv", ["pydeploy"])
+        result = build_config.get_config(skip_validation=True)
     assert result == 1
 
 
