@@ -29,7 +29,9 @@ def test_build_config(build_config: BuildConfig) -> None:
     (
         ("key", {"key": True}, True),
         ("key", {"key": None}, False),
-        ("key", {}, False)
+        ("key", {}, False),
+        ("key", {"key": ""}, False),
+        ("key", {"key": []}, False)
     )
 )
 def test_build_config_is_set(
@@ -85,6 +87,35 @@ def test_build_config_get_config_from_env(
         config = BuildConfig._get_config_from_env()
         # The value from the file must be loaded
         assert config["FILENAME"] == "envname"
+        # A missing environment file must yield an empty configuration
+        m.setenv("ENV_FILE", f"{d}/missing.env")
+        assert BuildConfig._get_config_from_env() == {}
+
+
+@mark.order(3)
+def test_build_config_get_config_from_env_default_path(
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_get_config_from_env` falls back to `.env` in the
+    current directory when `ENV_FILE` is unset.
+
+    A `.env` file is written to the working directory and `ENV_FILE` is
+    removed from the environment; the loader must read the values from
+    that default file.
+
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Write the default `.env` file in the test working directory
+    with open(".env", "w", encoding="utf-8") as f:
+        f.write("FILENAME=defaultname\n")
+    with monkeypatch.context() as m:
+        # No ENV_FILE means the default `.env` path is used
+        m.delenv("ENV_FILE", raising=False)
+        config = BuildConfig._get_config_from_env()
+    # The value from the default file must be loaded
+    assert config["FILENAME"] == "defaultname"
 
 
 @mark.order(3)
@@ -159,17 +190,48 @@ def test_build_config_get_config_from_argv(
 
 
 @mark.order(3)
+def test_build_config_get_config_from_argv_pyi_args(
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that arguments after `--` are collected into `PYI_ARGS`.
+
+    Command line options before the separator must still be parsed as
+    PyDeployment options, while everything after it must be passed
+    through verbatim as PyInstaller arguments.
+    """
+    with monkeypatch.context() as m:
+        # Supply normal options followed by a PyInstaller separator
+        m.setattr(
+            "pydeployment.build_config.argv",
+            [
+                "pydeploy", "--filename", "name", "tmp.py",
+                "--", "--onefile", "--windowed"
+            ]
+        )
+        config = build_config._get_config_from_argv()
+    # Options before `--` are parsed normally
+    assert config["FILENAME"] == "name"
+    assert config["TARGET"] == ["tmp.py"]
+    # Options after `--` are preserved for PyInstaller
+    assert config["PYI_ARGS"] == ["--onefile", "--windowed"]
+
+
+@mark.order(3)
 @mark.parametrize(
-    "target,code",
+    "target,exists_,code",
     (
-        ("tmp.py", 0),
-        (None, 1)
+        ("tmp.py", True, 0),
+        ("tmp.py", False, 1),
+        (None, False, 1)
     )
 )
 def test_build_config_validate_target(
     build_config: BuildConfig,
     tmp_file: TmpFile,
-    target: str,
+    target: str | None,
+    exists_: bool,
     code: int
 ) -> None:
     """
@@ -187,24 +249,55 @@ def test_build_config_validate_target(
     :param code: Return code
     :type code: int
     """
-    if target:
+    if target and exists_:
         _, p = tmp_file(path=target)
         config = {"TARGET": [p]}
+    elif target:
+        d = tmp_file(dir_="missing")[0]
+        config = {"TARGET": [f"{d}/{target}"]}
     else:
         config = {}
     assert build_config._validate_target(config) == code
 
 
 @mark.order(3)
+def test_build_config_validate_target_multiple_targets(
+    build_config: BuildConfig,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_validate_target` inspects every target in the list.
+
+    A list whose second entry points to a missing file must fail with
+    `1`, while a list in which every target exists must return `0`.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    """
+    # One valid target followed by a missing one
+    _, p = tmp_file(path="app.py")
+    d = tmp_file(dir_="missing")[0]
+    config = {"TARGET": [p, f"{d}/missing.py"]}
+    assert build_config._validate_target(config) == 1
+    # Two existing targets must pass validation
+    _, q = tmp_file(dir_="other", path="other.py")
+    assert build_config._validate_target({"TARGET": [p, q]}) == 0
+
+
+@mark.order(3)
 @mark.parametrize(
-    "target,output",
+    "target,pyi_args,output",
     (
-            (["a", "b", "c"], ("a", ["b", "c"])),
-            (["a"], ("a", []))
+            (["a", "b", "c"], [], ("a", ["b", "c"])),
+            (["a"], [], ("a", [])),
+            (["a", "b"], ["--onefile"], ("a", ["b", "--onefile"]))
     )
 )
 def test_build_config_handle_target(
     target: list[str],
+    pyi_args: list[str],
     output: tuple[str, list[str]]
 ) -> None:
     """
@@ -212,15 +305,17 @@ def test_build_config_handle_target(
     arguments.
 
     `TARGET` must be reduced to its first element and the remaining
-    elements must be prepended to `PYI_ARGS`, both for a single target
-    and for several targets.
+    elements must be prepended in front of any `PYI_ARGS` that were
+    already supplied, both for a single target and for several targets.
 
     :param target: List of targets
     :type target: list[str]
+    :param pyi_args: Existing PyInstaller arguments
+    :type pyi_args: list[str]
     :param output: Expected output
     :type output: tuple[str, list[str]]
     """
-    input_cfg = {"TARGET": target, "PYI_ARGS": []}
+    input_cfg = {"TARGET": target, "PYI_ARGS": pyi_args}
     output_cfg = {"TARGET": output[0], "PYI_ARGS": output[1]}
     assert BuildConfig._handle_target(input_cfg) == 0
     assert input_cfg == output_cfg
@@ -257,6 +352,32 @@ def test_build_config_handle_defaults(target: str, mode: str) -> None:
 
 
 @mark.order(3)
+def test_build_config_handle_defaults_preserves_values() -> None:
+    """
+    Checks that `_handle_defaults` keeps explicit configuration values.
+
+    When `FILENAME`, `ID`, `OUTDIR`, `APPNAME` and `PUBLISHER` are
+    already set, `_handle_defaults` must not overwrite them with the
+    target-derived defaults.
+    """
+    input_ = {
+        "TARGET": "app.py",
+        "FILENAME": "custom",
+        "ID": "com.example.custom",
+        "OUTDIR": "out",
+        "APPNAME": "Custom App",
+        "PUBLISHER": "Custom Publisher",
+        "AUTHOR": "Author"
+    }
+    output = {
+        **input_,
+        "MODE": "PY"
+    }
+    assert BuildConfig._handle_defaults(input_) == 0
+    assert input_ == output
+
+
+@mark.order(3)
 @mark.parametrize(
     "attr,val,syst",
     (
@@ -264,9 +385,9 @@ def test_build_config_handle_defaults(target: str, mode: str) -> None:
         ("NO_CONFIRM", False, None),
         ("NO_CLEAN", False, None),
         ("ARCHIVE", False, None),
-        ("FILENAME", "", None),
-        ("APPNAME", "", None),
-        ("ID", "id.not.found.", None),
+        ("FILENAME", "tmp", None),
+        ("APPNAME", "tmp", None),
+        ("ID", "id.not.found.tmp", None),
         ("VERSION", None, None),
         ("AUTHOR", None, None),
         ("PUBLISHER", None, None),
@@ -279,6 +400,7 @@ def test_build_config_handle_defaults(target: str, mode: str) -> None:
         ("VENV", None, None),
         ("APPDATA", None, "Linux"),
         ("APPIMAGETOOL", None, "Linux"),
+        ("RUNTIME_FILE", None, "Linux"),
         ("ENTI", None, "Darwin"),
         ("CERT", None, "Darwin"),
         ("KEYC", None, "Darwin"),
@@ -324,7 +446,7 @@ def test_build_config_get_config(
         m.setattr("pydeployment.build_config.argv", ["pydeploy", "tmp.py"])
         ns = build_config.get_config(skip_validation=True)
         if not syst or build_config.system == syst:
-            assert getattr(ns, attr) == val or val in getattr(ns, attr)
+            assert getattr(ns, attr) == val
 
 
 @mark.order(3)
@@ -430,6 +552,31 @@ def test_build_config_get_config_invalid_target(
 
 
 @mark.order(3)
+def test_build_config_get_config_empty_target(
+    build_config: BuildConfig,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `get_config` fails when no target is supplied.
+
+    With an empty environment file and a command line that omits the
+    positional target, `_handle_target` must report failure and
+    `get_config` must return `1` instead of building a namespace.
+    """
+    with monkeypatch.context() as m:
+        # Ensure the environment file supplies no target
+        m.setattr(
+            BuildConfig,
+            "_get_config_from_env",
+            lambda: {}
+        )
+        # Command line supplies no positional target
+        m.setattr("pydeployment.build_config.argv", ["pydeploy"])
+        result = build_config.get_config(skip_validation=True)
+    assert result == 1
+
+
+@mark.order(3)
 def test_build_config_get_config_from_env_target(
     tmp_file: TmpFile,
     monkeypatch: MonkeyPatch
@@ -460,3 +607,40 @@ def test_build_config_get_config_from_env_target(
     assert config["TARGET"] == ["app.py"]
     # `PYI_ARGS` is not supported in the environment file
     assert "PYI_ARGS" not in config
+
+
+@mark.order(3)
+def test_build_config_env_target_through_get_config(
+    build_config: BuildConfig,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that an environment-file target survives `get_config`.
+
+    With `TARGET=app.py` in the env file and no positional target on the
+    command line, the empty argparse `TARGET` list must not erase the
+    env value, and the defaults must be derived from `app.py`.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    d = tmp_file(dir_="env")[0]
+    env_file = f"{d}/.env"
+    with open(env_file, "w", encoding="utf-8") as f:
+        f.write("TARGET=app.py\n")
+    with monkeypatch.context() as m:
+        # Load the target from the env file only
+        m.setenv("ENV_FILE", env_file)
+        # The command line supplies no positional target
+        m.setattr("pydeployment.build_config.argv", ["pydeploy"])
+        config = build_config.get_config(skip_validation=True)
+    assert isinstance(config, Namespace)
+    # The env target must be collapsed to a single string and used
+    assert config.TARGET == "app.py"
+    assert config.MODE == "PY"
+    assert config.FILENAME == "app"
