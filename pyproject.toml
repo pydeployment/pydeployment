@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -13,8 +13,16 @@ readme = "README.md"
 requires-python = ">=3.10"
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
+]
+license = "MIT"
+license-files = [
+    "LICENSE",
+    "src/pydeployment/linux/license_appimagekit.txt",
+    "src/pydeployment/windows/NSISPortable/Other/Source/Readme.txt",
+    "src/pydeployment/windows/license_pynsist.txt",
+    "licenses/LICENSE_mkdocs",
+    "docs/license.md",
 ]
 
 [project.urls]
