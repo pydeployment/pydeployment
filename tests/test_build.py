@@ -1,6 +1,7 @@
 from contextlib import nullcontext as does_not_raise
 from os.path import exists, join
 from platform import machine, python_compiler
+from shutil import Error as ShutilError
 
 from pytest import mark, raises
 from _pytest.capture import CaptureFixture
@@ -227,20 +228,34 @@ def test_build_run_pyinstaller(
 
 
 @mark.order(4)
-def test_build_validate_paths(build: Build, tmp_file: TmpFile) -> None:
+@mark.parametrize(
+    "key",
+    (
+        "ICON", "LICENSE", "VENV", "REQUIREMENTS", "APPDATA",
+        "APPIMAGETOOL", "ENTI", "NSIS", "MAKENSIS"
+    )
+)
+def test_build_validate_paths(
+    build: Build,
+    tmp_file: TmpFile,
+    key: str
+) -> None:
     """
-    Checks that `_validate_paths` accepts existing paths.
+    Checks that `_validate_paths` accepts an existing configured path.
 
-    `LICENSE` is pointed at a temporary file created by the fixture,
-    and the method must return `0`.
+    Every key inspected by `_validate_paths` is set to a temporary
+    file created by the fixture, and the method must return `0`.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
+    :param key: Configuration key
+    :type key: str
     """
     _, p = tmp_file(path="tmp.txt")
-    build.config.LICENSE = p
+    # Point the key under test at an existing path
+    setattr(build.config, key, p)
     assert build._validate_paths() == 0
 
 
@@ -323,6 +338,35 @@ def test_build_confirm_delete_dirs(build: Build) -> None:
 
 
 @mark.order(4)
+def test_build_confirm_delete_dirs_declined(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_confirm_delete_dirs` returns `1` when declined.
+
+    A `build` directory exists, the confirmation prompt is enabled and
+    `input` answers `n`; the method must return `1`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Create a build directory so the warning branch is reached
+    tmp_file(dir_="build")
+    with monkeypatch.context() as m:
+        # Enable the confirmation prompt
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Answer the prompt with `n`
+        m.setattr("builtins.input", lambda _: "n")
+        assert build._confirm_delete_dirs() == 1
+
+
+@mark.order(4)
 def test_build_set_up_venv(build: Build, tmp_file: TmpFile, py: str) -> None:
     """
     Checks that `_set_up_venv` creates a usable interpreter.
@@ -374,6 +418,36 @@ def test_build_move_app(build: Build, tmp_file: TmpFile) -> None:
 
 
 @mark.order(4)
+def test_build_move_app_failure(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_move_app` returns `1` when moving the package fails.
+
+    The module-level `move` function is replaced with a stub raising
+    `ShutilError`; `_move_app` must catch it and return `1`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A temporary package path
+    _, p = tmp_file(path="tmp.txt")
+    # Stub that always fails the move
+    def fail_move(src: str, dst: str) -> None:
+        raise ShutilError("move failed")
+    with monkeypatch.context() as m:
+        # Make the file move raise a shutil error
+        m.setattr("pydeployment.build.move", fail_move)
+        assert build._move_app(p) == 1
+
+
+@mark.order(4)
 def test_build_run_success(
     build: Build,
     tmp_file: TmpFile,
@@ -414,6 +488,149 @@ def test_build_run_success(
     assert calls[0] == "validate"
     # All steps must have run, ending with the move
     assert calls == ["validate", "venv", "make", "clean", "move"]
+
+
+@mark.order(4)
+def test_build_run_archive(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` packages with `make_arc` when `ARCHIVE` is set.
+
+    Every step is stubbed and the recorded call order must show that
+    archive packaging was used instead of application packaging.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record the order in which the steps are called
+    calls = []
+    # A package path the stubbed move step can consume
+    _, p = tmp_file(path="tmp.txt")
+    with monkeypatch.context() as m:
+        # Enable archive mode
+        m.setitem(build.config.__dict__, "ARCHIVE", True)
+        # Stub the steps that touch the filesystem
+        m.setattr(build, "_validate_paths", lambda: calls.append("validate") or 0)
+        m.setattr(build, "_set_up_venv", lambda: calls.append("venv") or 0)
+        m.setattr(build, "make_arc", lambda: calls.append("archive") or p)
+        m.setattr(build, "make_app", lambda: calls.append("app") or p)
+        m.setattr(build, "_clean", lambda: calls.append("clean") or 0)
+        m.setattr(build, "_move_app", lambda package: calls.append("move") or 0)
+        assert build.run() == 0
+        # Archive packaging must replace application packaging
+        assert calls == ["validate", "venv", "archive", "clean", "move"]
+
+
+@mark.order(4)
+def test_build_run_make_app_failure(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` returns a packaging failure code unchanged.
+
+    `make_app` is replaced with a stub returning `1`; `run` must
+    return `1` and must not run cleanup or the final move.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record calls made after packaging
+    calls = []
+    with monkeypatch.context() as m:
+        # Stub every step around packaging
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: 0)
+        m.setattr(build, "make_app", lambda: 1)
+        m.setattr(build, "_clean", lambda: calls.append("clean") or 0)
+        m.setattr(build, "_move_app", lambda package: calls.append("move") or 0)
+        assert build.run() == 1
+        # Packaging failure must stop cleanup and the move
+        assert "clean" not in calls
+        assert "move" not in calls
+
+
+@mark.order(4)
+def test_build_run_skips_venv_and_clean(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` skips environment setup and cleanup when asked.
+
+    With `VENV` configured and `NO_CLEAN` set, `run` must not call
+    `_set_up_venv` or `_clean`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record the order in which the steps are called
+    calls = []
+    # A package path the stubbed move step can consume
+    _, p = tmp_file(path="tmp.txt")
+    with monkeypatch.context() as m:
+        # Supply a virtual environment and keep build artifacts
+        m.setitem(build.config.__dict__, "VENV", "some-venv")
+        m.setitem(build.config.__dict__, "NO_CLEAN", True)
+        # Stub the remaining steps
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: calls.append("venv") or 0)
+        m.setattr(build, "make_app", lambda: calls.append("make") or p)
+        m.setattr(build, "_clean", lambda: calls.append("clean") or 0)
+        m.setattr(build, "_move_app", lambda package: calls.append("move") or 0)
+        assert build.run() == 0
+        # Only packaging and the final move must run
+        assert calls == ["make", "move"]
+
+
+@mark.order(4)
+def test_build_run_confirm_delete_failure(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` stops when deleting existing directories is declined.
+
+    A `build` directory is created so the deletion prompt is reached,
+    `_confirm_delete_dirs` is stubbed to return `1`, and `run` must
+    return `1` without starting the build.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record calls made after the declined deletion
+    calls = []
+    # Create a build directory so the prompt branch is reached
+    tmp_file(dir_="build")
+    with monkeypatch.context() as m:
+        # Simulate a declined deletion prompt
+        m.setattr(build, "_confirm_delete_dirs", lambda: 1)
+        # Stub the remaining steps
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: calls.append("venv") or 0)
+        m.setattr(build, "make_app", lambda: calls.append("make") or "")
+        assert build.run() == 1
+        # No build step must run after the declined deletion
+        assert not calls
 
 
 @mark.order(4)

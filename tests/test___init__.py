@@ -1,6 +1,8 @@
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext as does_not_raise
 from platform import python_compiler
+from subprocess import CalledProcessError
+from sys import executable
 
 from pytest import mark, raises
 from _pytest.raises import RaisesExc
@@ -102,3 +104,30 @@ def test_run_command(
         for line in run_cmd(command):
             out += line
     assert out == output
+
+
+@mark.order(0)
+def test_run_command_failure_redacts_cmd(run_cmd: Callable) -> None:
+    """
+    Checks that a failing `run_command` raises with a redacted command.
+
+    A command that exits with a non-zero code must raise
+    `CalledProcessError`, and its stored command must mask the value
+    of a sensitive flag so secrets never reach the traceback.
+
+    :param run_cmd: Run command function
+    :type run_cmd: Callable
+    """
+    # A failing command carrying a sensitive flag
+    command = [
+        executable, "-c", "import sys; sys.exit(1)",
+        "--password", "secret"
+    ]
+    with raises(CalledProcessError) as e:
+        for _ in run_cmd(command):
+            pass
+    # The failing command must be reported with the value masked
+    assert e.value.returncode == 1
+    assert "--password" in e.value.cmd
+    assert "secret" not in e.value.cmd
+    assert e.value.cmd[-1] != "secret"
