@@ -16,13 +16,15 @@ def test_build_linux(build_linux: BuildLinux) -> None:
     """
     Checks that the Linux defaults were applied.
 
-    The configured `ICON` and `APPIMAGETOOL` files must both exist.
+    The configured `ICON`, `APPIMAGETOOL, and `RUNTIME_FILE` files must
+    exist.
 
     :param build_linux: Instance of BuildLinux
     :type build_linux: pydeployment.build.BuildLinux
     """
     assert exists(build_linux.config.ICON)
     assert exists(build_linux.config.APPIMAGETOOL)
+    assert exists(build_linux.config.RUNTIME_FILE)
 
 
 @mark.order(5)
@@ -76,8 +78,20 @@ def test_build_linux_make_desktop_file(
     d, p = tmp_file(path="tmp")
     build_linux._make_desktop_file(d, p)
     path = join(d, "usr", "share", "applications")
-    assert exists(join(path, f"{build_linux.config.ID}.desktop"))
+    desktop_file = join(path, f"{build_linux.config.ID}.desktop")
+    assert exists(desktop_file)
+    # The link at the root of the app directory must exist as well
     assert exists(join(d, f"{build_linux.config.ID}.desktop"))
+    # The entry must start with the section header
+    with open(desktop_file, encoding="utf-8") as f:
+        contents = f.read()
+    assert contents.startswith("[Desktop Entry]\n")
+    # Values supplied by the defaults and the configuration must be written
+    assert "Type=Application\n" in contents
+    assert f"Name={build_linux.config.APPNAME}\n" in contents
+    assert f"Exec={p}\n" in contents
+    # The icon name is the basename of the configured icon without extension
+    assert "Icon=default\n" in contents
 
 
 @mark.order(5)

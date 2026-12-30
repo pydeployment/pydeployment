@@ -50,6 +50,22 @@ def test_build_version(build: Build) -> None:
 
 
 @mark.order(4)
+def test_build_strips_distpath_from_pyi_args(build: Build) -> None:
+    """
+    Checks that `Build.__init__` removes `--distpath` and its value.
+
+    `PYI_ARGS` is set to a list containing `--distpath`, its value and
+    another PyInstaller option; rebuilding from the configuration must
+    drop only the `--distpath` pair.
+    """
+    build.config.PYI_ARGS = [
+        "--onefile", "--distpath", "ignored", "--noconfirm"
+    ]
+    rebuilt = Build(build.config)
+    assert rebuilt.config.PYI_ARGS == ["--onefile", "--noconfirm"]
+
+
+@mark.order(4)
 def test_build_override_platform_vars(build: Build) -> None:
     """
     Checks that `override_platform_vars("LINUX_")` copies the prefixed
@@ -159,7 +175,10 @@ def test_build_calc_dir_size(tmp_file: TmpFile) -> None:
     :type tmp_file: TmpFile
     """
     p = tmp_file()
-    assert isinstance(Build.calc_dir_size(p[0]), int)
+    size = Build.calc_dir_size(p[0])
+    assert isinstance(size, int)
+    # An empty directory falls back to the documented one-kilobyte floor
+    assert size == 1024
 
 
 @mark.order(4)
@@ -306,13 +325,6 @@ def test_build_format_options_redacts_sensitive(build: Build) -> None:
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     """
-    # ===== BEGIN CHANGE =====
-    # # Set a sensitive option to a value that is easy to detect
-    # build.config.CERT = "super-secret-cert"
-    # options = build._format_options()
-    # # The raw sensitive value must not be rendered
-    # assert "super-secret-cert" not in options
-    # ===== END CHANGE =====
     # Give every sensitive option a value that is easy to detect
     for key in SENSITIVE_KEYS:
         setattr(build.config, key, f"super-secret-{key}")
@@ -398,6 +410,26 @@ def test_build_clean(build: Build) -> None:
     :type build: pydeployment.build.Build
     """
     assert build._clean() == 0
+
+
+@mark.order(4)
+def test_build_clean_removes_artifacts(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_clean` removes existing build and dist directories.
+
+    Both directories are created with a file inside, `_clean` is run,
+    and neither directory may remain afterward. This exercises the
+    deletion path rather than the early-return path used when the
+    directories do not exist.
+    """
+    tmp_file(dir_="build", path="artifact.txt")
+    tmp_file(dir_="dist", path="artifact.txt")
+    assert build._clean() == 0
+    assert not exists("build")
+    assert not exists("dist")
 
 
 @mark.order(4)

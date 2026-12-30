@@ -17,13 +17,14 @@ def test_build_windows(build_windows: BuildWindows) -> None:
     """
     Checks that the Windows defaults were applied.
 
-    The configured `ICON` and `NSIS` files must both exist.
+    The configured `ICON`, `NSIS`, and `MAKENSIS` files must exist.
 
     :param build_windows: Instance of BuildWindows
     :type build_windows: pydeployment.build.BuildWindows
     """
     assert exists(build_windows.config.ICON)
     assert exists(build_windows.config.NSIS)
+    assert exists(build_windows.config.MAKENSIS)
 
 
 @mark.order(7)
