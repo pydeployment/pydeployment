@@ -285,17 +285,17 @@ class Build:
         exists on disk.
 
         The keys inspected are `ICON`, `LICENSE`, `VENV`,
-        `REQUIREMENTS`, `APPDATA`, `APPIMAGETOOL`, `ENTI`, `NSIS`, and
-        `MAKENSIS`; the first one that points to a missing path is
-        logged and makes the method return `1`. Returns `0` when all
-        set paths exist.
+        `REQUIREMENTS`, `APPDATA`, `APPIMAGETOOL`, `ENTI`, `NSIS`,
+        `RUNTIME_FILE`, `ENTI`, `NSIS`, and `MAKENSIS`; the first one
+        that points to a missing path is logged and makes the method
+        return `1`. Returns `0` when all set paths exist.
 
         :return: Return code
         :rtype: int
         """
         keys = (
             "ICON", "LICENSE", "VENV", "REQUIREMENTS", "APPDATA",
-            "APPIMAGETOOL", "ENTI", "NSIS", "MAKENSIS"
+            "APPIMAGETOOL", "RUNTIME_FILE", "ENTI", "NSIS", "MAKENSIS"
         )
         for key in keys:
             if self.is_set(key):
@@ -522,7 +522,9 @@ class Build:
                 return result
         # Set up virtual environment
         if not self.is_set("VENV"):
-            self._set_up_venv()
+            result = self._set_up_venv()
+            if result:
+                return result
         # Build package
         if not self.config.ARCHIVE:
             package = self.make_app()
