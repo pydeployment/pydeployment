@@ -96,7 +96,7 @@ def test_redact_command_coerces_non_strings(
     "command,output,exception",
     (
         (["echo", "test"], "test\n", does_not_raise()),
-        ([], "", raises(IndexError))
+        ([], "", raises(ValueError))
     )
 )
 def test_run_command(

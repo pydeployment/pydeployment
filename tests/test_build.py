@@ -299,7 +299,7 @@ def test_build_calc_dir_size_missing_path(tmp_file: TmpFile) -> None:
     "command,output,exception",
     (
         (["echo", "test"], "test", does_not_raise()),
-        ([], "", raises(IndexError)),
+        ([], "", raises(ValueError)),
         (
                 [executable, "-c", "import sys; sys.exit(2)"],
                 "",

@@ -165,13 +165,26 @@ def run_command(cmd: list[str], **kwargs: object) -> Iterator[str]:
     command already passed through `redact_command` so that sensitive
     argument values never reach logs or tracebacks.
 
+    Because the function is a generator, the command is not checked
+    until iteration begins: an empty `cmd` raises `ValueError` on the
+    first line requested, not when the generator is created. Checking
+    explicitly keeps the failure the same on every platform, rather
+    than depending on how `Popen` reacts to an empty argument list
+    (`IndexError` on POSIX, `OSError` on Windows).
+
     :param cmd: Command
     :type cmd: list[str]
     :param kwargs: Keyword arguments to pass to `subprocess.Popen`
     :type kwargs: object
     :return: Output line
     :rtype: Iterator[str]
+    :raises ValueError: If `cmd` is empty
     """
+    # An empty command cannot be executed; reject it explicitly so the
+    # error is the same on every platform instead of depending on how
+    # Popen happens to fail (IndexError on POSIX, OSError on Windows).
+    if not cmd:
+        raise ValueError("cmd must not be empty")
     process = Popen(cmd, stdout=PIPE, shell=False, text=True, **kwargs)
     for line in iter(process.stdout.readline, ""):
         yield line
