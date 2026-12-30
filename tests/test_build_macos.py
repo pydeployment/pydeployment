@@ -838,10 +838,7 @@ def test_build_macos_make_app_spec_mode(
         m.setitem(build_macos.config.__dict__, "VERSION", "1.2.3")
         # Skip the real PyInstaller run and the DMG/notarization step
         m.setattr("pydeployment.build.run_command", fake_run)
-        m.setattr(
-            "pydeployment.build_macos.BuildMacos._make_app_from_appdir",
-            fake_package
-        )
+        m.setattr(build_macos, "_make_app_from_appdir", fake_package)
         assert build_macos.make_app() == "app.dmg"
     # PyInstaller must have been handed the rewritten `~.spec` copy
     assert len(commands) == 1
@@ -912,10 +909,7 @@ def test_build_macos_make_app_spec_mode_codesign(
         m.setitem(build_macos.config.__dict__, "ENTI", "/path/entitlements.plist")
         # Skip the real PyInstaller run and the DMG/notarization step
         m.setattr("pydeployment.build.run_command", fake_run)
-        m.setattr(
-            "pydeployment.build_macos.BuildMacos._make_app_from_appdir",
-            fake_package
-        )
+        m.setattr(build_macos, "_make_app_from_appdir", fake_package)
         assert build_macos.make_app() == "app.dmg"
     # PyInstaller must have been handed the rewritten `~.spec` copy
     assert len(commands) == 1
@@ -1007,14 +1001,14 @@ def test_build_macos_make_app_py_mode_adds_signing_args(
             lambda appdir: "app.dmg"
         )
         assert build_macos.make_app() == "app.dmg"
-    # The signing, entitlements and identifier arguments must be present
-    args = build_macos.config.PYI_ARGS
-    assert "--codesign-identity" in args
-    assert build_macos.config.CERT in args
-    assert "--osx-entitlements-file" in args
-    assert build_macos.config.ENTI in args
-    assert "--osx-bundle-identifier" in args
-    assert "com.example.app" in args
+        # The signing, entitlements and identifier arguments must be present
+        args = build_macos.config.PYI_ARGS
+        assert "--codesign-identity" in args
+        assert build_macos.config.CERT in args
+        assert "--osx-entitlements-file" in args
+        assert build_macos.config.ENTI in args
+        assert "--osx-bundle-identifier" in args
+        assert "com.example.app" in args
 
 
 @mark.order(6)
