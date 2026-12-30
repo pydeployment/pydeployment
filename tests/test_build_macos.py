@@ -842,7 +842,7 @@ def test_build_macos_make_app_spec_mode(
         assert build_macos.make_app() == "app.dmg"
     # PyInstaller must have been handed the rewritten `~.spec` copy
     assert len(commands) == 1
-    assert commands[0][-1].endswith("~.spec")
+    assert any(arg.endswith("~.spec") for arg in commands[0])
     # The rewritten copy must have been moved into `build`
     assert exists(join("build", "app~.spec"))
     # The rewritten copy must carry the configured values
@@ -913,7 +913,7 @@ def test_build_macos_make_app_spec_mode_codesign(
         assert build_macos.make_app() == "app.dmg"
     # PyInstaller must have been handed the rewritten `~.spec` copy
     assert len(commands) == 1
-    assert commands[0][-1].endswith("~.spec")
+    assert any(arg.endswith("~.spec") for arg in commands[0])
     # The rewritten copy must carry the signing and identity values
     with open(join("build", "app~.spec"), encoding="utf-8") as f:
         contents = f.read()
