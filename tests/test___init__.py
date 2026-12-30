@@ -1,5 +1,7 @@
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext as does_not_raise
+from os import environ
+from pathlib import Path
 from platform import python_compiler
 from subprocess import CalledProcessError
 from sys import executable
@@ -31,6 +33,9 @@ from _pytest.raises import RaisesExc
         (["--passw=secret"], ["--passw=***"]),
         (["--passw", "secret"], ["--passw", "***"]),
         (["--codesign-id", "Developer ID"], ["--codesign-id", "***"]),
+        (["--codesign-identity", "Developer ID"], ["--codesign-identity", "***"]),
+        (["--key", "secret"], ["--key", "***"]),
+        (["-P=secret"], ["-P=***"]),
         (["--Password", "x"], ["--Password", "x"]),
         (["--config", "x"], ["--config", "x"]),
         (["--p", "x"], ["--p", "***"])
@@ -67,11 +72,31 @@ def test_redact_command(
 
 
 @mark.order(0)
+def test_redact_command_coerces_non_strings(
+    redact_cmd: Callable[[list], list[str]]
+) -> None:
+    """
+    Checks that `redact_command` converts every argument to `str`.
+
+    A command containing a non-string value such as a `Path` must be
+    rendered as strings and must still have the value of a sensitive
+    flag masked.
+
+    :param redact_cmd: Redact command function
+    :type redact_cmd: Callable[[list], list[str]]
+    """
+    # A command mixing a sensitive flag, a path and a number
+    command = ["--password", Path("secret.txt"), 3]
+    # The value must be masked and the other arguments stringified
+    assert redact_cmd(command) == ["--password", "***", "3"]
+
+
+@mark.order(0)
 @mark.parametrize(
     "command,output,exception",
     (
         (["echo", "test"], "test\n", does_not_raise()),
-        ([], "", raises(Exception))
+        ([], "", raises(IndexError))
     )
 )
 def test_run_command(
@@ -104,6 +129,29 @@ def test_run_command(
         for line in run_cmd(command):
             out += line
     assert out == output
+
+
+@mark.order(0)
+def test_run_command_forwards_kwargs(run_cmd: Callable) -> None:
+    """
+    Checks that `run_command` forwards keyword arguments to `Popen`.
+
+    A command that prints an environment variable must see the value
+    supplied through the `env` keyword, mirroring how the Linux
+    appimagetool step passes its environment.
+
+    :param run_cmd: Run command function
+    :type run_cmd: Callable[[list], Iterator[str]]
+    """
+    # Command that reports the value of a variable set via kwargs
+    command = [
+        executable, "-c",
+        "import os; print(os.environ.get('PYDEPLOY_TEST_VAR', ''))"
+    ]
+    # Forward a modified copy of the current environment to `Popen`
+    env = {**environ, "PYDEPLOY_TEST_VAR": "forwarded"}
+    out = "".join(run_cmd(command, env=env))
+    assert out.strip() == "forwarded"
 
 
 @mark.order(0)
