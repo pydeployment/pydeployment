@@ -50,6 +50,22 @@ def test_build_version(build: Build) -> None:
 
 
 @mark.order(4)
+def test_build_strips_distpath_from_pyi_args(build: Build) -> None:
+    """
+    Checks that `Build.__init__` removes `--distpath` and its value.
+
+    `PYI_ARGS` is set to a list containing `--distpath`, its value and
+    another PyInstaller option; rebuilding from the configuration must
+    drop only the `--distpath` pair.
+    """
+    build.config.PYI_ARGS = [
+        "--onefile", "--distpath", "ignored", "--noconfirm"
+    ]
+    rebuilt = Build(build.config)
+    assert rebuilt.config.PYI_ARGS == ["--onefile", "--noconfirm"]
+
+
+@mark.order(4)
 def test_build_override_platform_vars(build: Build) -> None:
     """
     Checks that `override_platform_vars("LINUX_")` copies the prefixed
@@ -398,6 +414,26 @@ def test_build_clean(build: Build) -> None:
     :type build: pydeployment.build.Build
     """
     assert build._clean() == 0
+
+
+@mark.order(4)
+def test_build_clean_removes_artifacts(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_clean` removes existing build and dist directories.
+
+    Both directories are created with a file inside, `_clean` is run,
+    and neither directory may remain afterward. This exercises the
+    deletion path rather than the early-return path used when the
+    directories do not exist.
+    """
+    tmp_file(dir_="build", path="artifact.txt")
+    tmp_file(dir_="dist", path="artifact.txt")
+    assert build._clean() == 0
+    assert not exists("build")
+    assert not exists("dist")
 
 
 @mark.order(4)
