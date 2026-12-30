@@ -141,7 +141,12 @@ class Build:
         :rtype: int
         """
         args = self.config.PYI_ARGS
-        if all(opt not in args for opt in opts):
+        if all(
+            not any(
+                token == opt or token.startswith(f"{opt}=") for token in args
+            )
+            for opt in opts
+        ):
             insert = [opts[0]] + ([arg] if arg else [])
             if "--" in args:
                 index = args.index("--")
@@ -254,9 +259,21 @@ class Build:
                 if opt in args:
                     index = args.index(opt)
                     basename_py = args[index + 1]
+                else:
+                    for arg in args:
+                        if arg.startswith(f"{opt}="):
+                            basename_py = arg.split("=", 1)[1]
+                            break
             if "--specpath" in args:
                 index = args.index("--specpath")
                 basename_py = join(args[index + 1], basename_py)
+            else:
+                for arg in args:
+                    if arg.startswith("--specpath="):
+                        basename_py = join(
+                            arg.split("=", 1)[1], basename_py
+                        )
+                        break
             generated_spec = f"{basename_py}.spec"
             move(generated_spec, "build")
         self.logger.debug("Finished running PyInstaller")
