@@ -102,7 +102,7 @@ class BuildLinux(Build):
         """
         # Path to desktop file
         path = join(appdir, "usr", "share", "applications")
-        makedirs(path)
+        makedirs(path, exist_ok=True)
         path = join(path, f"{self.config.ID}.desktop")
         self.logger.debug(f"Creating desktop file: {basename(path)}")
         # Handle desktop entry defaults
@@ -193,7 +193,10 @@ class BuildLinux(Build):
         self.logger.info("Running appimagetool")
         package = f"{self.package}.AppImage"
         appname = package.removesuffix(f"-{self.arch}.AppImage")
-        cmd = [self.config.APPIMAGETOOL, "--no-check-permissions"]
+        cmd = [
+            self.config.APPIMAGETOOL, "--no-check-permissions",
+            "--no-appstream"
+        ]
         if self.config.LOG == "DEBUG":
             cmd.append("-v")
         if self.config.RUNTIME_FILE:
@@ -223,7 +226,14 @@ class BuildLinux(Build):
         :rtype: str | int
         """
         self.run_pyinstaller(self.config.TARGET)
-        appdir = glob(join("dist", "*"))[0]
+        try:
+            appdir = glob(join("dist", "*"))[0]
+        except IndexError:
+            self.logger.error(
+                "PyInstaller appears to have created a one-file bundled "
+                "executable. Be sure to create a one-folder bundle instead."
+            )
+            return 1
         if not isdir(appdir):
             self.logger.error(
                 "PyInstaller appears to have created a one-file bundled "

@@ -45,6 +45,7 @@ from pydeployment.arg_parser import ArgParser
         (["--requirements", "0"], "REQUIREMENTS", Ns(**{"REQUIREMENTS": "0"})),
         (["--venv", "0"], "VENV", Ns(**{"VENV": "0"})),
         (["0"], "TARGET", Ns(**{"TARGET": ["0"]})),
+        (["0", "1"], "TARGET", Ns(**{"TARGET": ["0", "1"]})),
         (["--appdata", "0"], "APPDATA", Ns(**{"APPDATA": "0"})),
         (["--appimagetool", "0"], "APPIMAGETOOL", Ns(**{"APPIMAGETOOL": "0"})),
         (["--runtime-file", "0"], "RUNTIME_FILE", Ns(**{"RUNTIME_FILE": "0"})),
@@ -120,6 +121,10 @@ def test_arg_parser_platform_scoping() -> None:
     A Windows parser must reject the Linux-only `--appdata` option
     A macOS parser must reject the Windows-only `--nsis` option
 
+    Each parser must also accept the option group for its own platform:
+    `--appdata` on Linux, `--cert` on macOS and `--nsis` on Windows, so
+    a parser that registered no platform groups at all cannot pass by
+    rejecting everything.
     """
     linux_parser = ArgParser("Linux")
     windows_parser = ArgParser("Windows")
@@ -145,3 +150,9 @@ def test_arg_parser_platform_scoping() -> None:
     except SystemExit:
         macos_failed = True
     assert macos_failed
+    # Linux must accept its AppImage options
+    assert linux_parser.parse_args(["--appdata", "x"]).APPDATA == "x"
+    # macOS must accept its signing options
+    assert macos_parser.parse_args(["--cert", "x"]).CERT == "x"
+    # Windows must accept its NSIS options
+    assert windows_parser.parse_args(["--nsis", "x"]).NSIS == "x"

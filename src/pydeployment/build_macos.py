@@ -219,7 +219,7 @@ class BuildMacos(Build):
         contents = open(path, "r").read()
         # Matches string between `pattern` at the beginning and anything
         # but a comma or close parenthesis at the end
-        expr = f"(?<={pattern})(.*)(?<![,)])"
+        expr = f"(?<={pattern})[^,)]*"
         if contents != sub(expr, repl, contents):
             with open(path, "w") as file:
                 file.write(sub(expr, repl, contents))

@@ -57,6 +57,29 @@ class Build:
         self.logger.setLevel(self.config.LOG)
         self.dir = abspath(str(files(__package__)))
         self.arch = machine()
+        self._derive_state()
+        # Remove --distpath option and its value from the PYI_ARGS list
+        args = self.config.PYI_ARGS
+        for index, arg in enumerate(list(args)):
+            if arg == "--distpath":
+                del args[index:index + 2]
+                break
+            if arg.startswith("--distpath="):
+                del args[index]
+                break
+        self.config.PYI_ARGS = args
+
+    def _derive_state(self) -> None:
+        """
+        Derives the interpreter, package and PyInstaller-version state
+        from the configuration.
+
+        Kept separate so `override_platform_vars` can recompute the
+        derived attributes after copying platform-prefixed values onto
+        their generic names; otherwise a prefixed `FILENAME`, `VERSION`,
+        `VENV` or `PYI_VERSION` would be applied after the package name
+        and interpreter path were already computed.
+        """
         if self.is_set("VENV"):
             self.venv = self.config.VENV
         else:
@@ -70,12 +93,6 @@ class Build:
             self.pyi_version = self.config.PYI_VERSION
         else:
             self.pyi_version = PYI_VERSION
-        # Remove --distpath option and its value from the PYI_ARGS list
-        if "--distpath" in self.config.PYI_ARGS:
-            args = self.config.PYI_ARGS
-            index = args.index("--distpath")
-            del args[index:index + 2]
-            self.config.PYI_ARGS = args
 
     def override_platform_vars(self, prefix: str) -> int:
         """
@@ -93,13 +110,14 @@ class Build:
         :return: Return code
         :rtype: int
         """
-        for key in vars(self.config).keys():
+        for key in list(vars(self.config).keys()):
             if key.startswith(prefix):
                 setattr(
                     self.config,
                     key.removeprefix(prefix),
                     getattr(self.config, key)
                 )
+        self._derive_state()
         return 0
 
     def validate_pyi_arg(self, opts: list[str], arg: str) -> int:
@@ -123,7 +141,12 @@ class Build:
         :rtype: int
         """
         args = self.config.PYI_ARGS
-        if all(opt not in args for opt in opts):
+        if all(
+            not any(
+                token == opt or token.startswith(f"{opt}=") for token in args
+            )
+            for opt in opts
+        ):
             insert = [opts[0]] + ([arg] if arg else [])
             if "--" in args:
                 index = args.index("--")
@@ -236,9 +259,21 @@ class Build:
                 if opt in args:
                     index = args.index(opt)
                     basename_py = args[index + 1]
+                else:
+                    for arg in args:
+                        if arg.startswith(f"{opt}="):
+                            basename_py = arg.split("=", 1)[1]
+                            break
             if "--specpath" in args:
                 index = args.index("--specpath")
                 basename_py = join(args[index + 1], basename_py)
+            else:
+                for arg in args:
+                    if arg.startswith("--specpath="):
+                        basename_py = join(
+                            arg.split("=", 1)[1], basename_py
+                        )
+                        break
             generated_spec = f"{basename_py}.spec"
             move(generated_spec, "build")
         self.logger.debug("Finished running PyInstaller")
@@ -250,17 +285,17 @@ class Build:
         exists on disk.
 
         The keys inspected are `ICON`, `LICENSE`, `VENV`,
-        `REQUIREMENTS`, `APPDATA`, `APPIMAGETOOL`, `ENTI`, `NSIS`, and
-        `MAKENSIS`; the first one that points to a missing path is
-        logged and makes the method return `1`. Returns `0` when all
-        set paths exist.
+        `REQUIREMENTS`, `APPDATA`, `APPIMAGETOOL`, `ENTI`, `NSIS`,
+        `RUNTIME_FILE`, `ENTI`, `NSIS`, and `MAKENSIS`; the first one
+        that points to a missing path is logged and makes the method
+        return `1`. Returns `0` when all set paths exist.
 
         :return: Return code
         :rtype: int
         """
         keys = (
             "ICON", "LICENSE", "VENV", "REQUIREMENTS", "APPDATA",
-            "APPIMAGETOOL", "ENTI", "NSIS", "MAKENSIS"
+            "APPIMAGETOOL", "RUNTIME_FILE", "ENTI", "NSIS", "MAKENSIS"
         )
         for key in keys:
             if self.is_set(key):
@@ -487,7 +522,9 @@ class Build:
                 return result
         # Set up virtual environment
         if not self.is_set("VENV"):
-            self._set_up_venv()
+            result = self._set_up_venv()
+            if result:
+                return result
         # Build package
         if not self.config.ARCHIVE:
             package = self.make_app()

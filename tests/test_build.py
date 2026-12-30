@@ -1,14 +1,20 @@
 from contextlib import nullcontext as does_not_raise
-from os.path import exists, join
+from os import chmod
+from os.path import abspath, exists, basename, join
+from pathlib import Path
 from platform import machine, python_compiler
 from shutil import Error as ShutilError
+from subprocess import CalledProcessError
+from sys import executable
 
 from pytest import mark, raises
-from _pytest.capture import CaptureFixture
+from _pytest.logging import LogCaptureFixture
 from _pytest.raises import RaisesExc
 from _pytest.monkeypatch import MonkeyPatch
 
-from pydeployment import SENSITIVE_KEYS
+from pydeployment import (
+    DISPLAY_ORDER, PYEXE, PYI_VERSION, SENSITIVE_KEYS
+)
 from pydeployment.build import Build
 
 from . import TmpFile
@@ -20,14 +26,12 @@ def test_build(build: Build) -> None:
     Checks the state derived by the `Build` constructor.
 
     The package name is `FILENAME` followed by the machine architecture
-    (no version is set in the test configuration), and a `--distpath`
-    option has been stripped from `PYI_ARGS`.
+    (no version is set in the test configuration).
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     """
     assert build.package == f"tmp-{machine()}"
-    assert "--distpath" not in build.config.PYI_ARGS
 
 
 @mark.order(4)
@@ -50,6 +54,41 @@ def test_build_version(build: Build) -> None:
 
 
 @mark.order(4)
+def test_build_strips_distpath_from_pyi_args(build: Build) -> None:
+    """
+    Checks that `Build.__init__` removes `--distpath` and its value.
+
+    `PYI_ARGS` is set to a list containing `--distpath`, its value and
+    another PyInstaller option; rebuilding from the configuration must
+    drop only the `--distpath` pair.
+    """
+    build.config.PYI_ARGS = [
+        "--onefile", "--distpath", "ignored", "--noconfirm"
+    ]
+    rebuilt = Build(build.config)
+    assert rebuilt.config.PYI_ARGS == ["--onefile", "--noconfirm"]
+
+
+@mark.order(4)
+def test_build_strips_distpath_equals_form(build: Build) -> None:
+    """
+    Checks that `Build.__init__` removes `--distpath=value`.
+
+    PyInstaller accepts the equals form as well as the separate argument
+    form; the whole token must be dropped so PyInstaller writes to the
+    `dist` directory the rest of the build expects.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    build.config.PYI_ARGS = [
+        "--onefile", "--distpath=ignored", "--noconfirm"
+    ]
+    rebuilt = Build(build.config)
+    assert rebuilt.config.PYI_ARGS == ["--onefile", "--noconfirm"]
+
+
+@mark.order(4)
 def test_build_override_platform_vars(build: Build) -> None:
     """
     Checks that `override_platform_vars("LINUX_")` copies the prefixed
@@ -62,8 +101,39 @@ def test_build_override_platform_vars(build: Build) -> None:
     :type build: pydeployment.build.Build
     """
     build.config.LINUX_FILENAME = "test"
+    build.config.LINUX_VERSION = "1.2.3"
+    build.config.LINUX_VENV = "custom-venv"
+    build.config.LINUX_PYI_VERSION = "9.9.9"
     build.override_platform_vars("LINUX_")
     assert build.config.FILENAME == "test"
+    assert build.config.VERSION == "1.2.3"
+    # The derived package name must include the overridden version
+    assert build.package == f"test-1.2.3-{machine()}"
+    # The interpreter paths and PyInstaller pin must be recomputed
+    assert build.venv == "custom-venv"
+    assert build.py == join("custom-venv", PYEXE)
+    assert build.pyi_version == "9.9.9"
+
+
+@mark.order(4)
+def test_build_override_platform_vars_new_key(build: Build) -> None:
+    """
+    Checks that `override_platform_vars` copies a prefixed key whose
+    unprefixed name is not already on the namespace.
+
+    A `.env` file may set any platform-prefixed key, including ones
+    the argument parser does not define (for example the desktop-entry
+    keys). Setting such a key while the namespace is being iterated
+    must not raise, and the value must end up on the unprefixed name.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    # A prefixed key with no matching unprefixed attribute yet
+    build.config.LINUX_NAME = "Value"
+    assert build.override_platform_vars("LINUX_") == 0
+    # The value must reach the unprefixed attribute
+    assert build.config.NAME == "Value"
 
 
 @mark.order(4)
@@ -86,7 +156,7 @@ def test_build_override_platform_vars(build: Build) -> None:
 def test_build_validate_pyi_arg(
     build: Build,
     pyi_args: list[str],
-    result: str
+    result: list[str]
 ) -> None:
     """
     Checks how `validate_pyi_arg(["-o", "--option"], "opt")` edits
@@ -102,11 +172,49 @@ def test_build_validate_pyi_arg(
     :param pyi_args: PyInstaller arguments
     :type pyi_args: list[str]
     :param result: Expected result
-    :type result: str
+    :type result: list[str]
     """
     build.config.PYI_ARGS = pyi_args
     build.validate_pyi_arg(["-o", "--option"], "opt")
     assert build.config.PYI_ARGS == result
+
+
+@mark.order(4)
+def test_build_validate_pyi_arg_flag_only(build: Build) -> None:
+    """
+    Checks that `validate_pyi_arg` can insert a flag with no value.
+
+    With an empty `arg`, the first option spelling must be inserted on
+    its own before the `--` separator, as used for macOS windowed
+    builds.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    build.config.PYI_ARGS = ["t", "--", "spec-arg"]
+    build.validate_pyi_arg(["-w", "--windowed"], "")
+    assert build.config.PYI_ARGS == ["t", "-w", "--", "spec-arg"]
+
+
+@mark.order(4)
+def test_build_validate_pyi_arg_recognizes_equals_form(build: Build) -> None:
+    """
+    Checks that `validate_pyi_arg` treats `--option=value` as the
+    option already being present.
+
+    PyInstaller accepts the equals form for long options, and the
+    platform constructors append their bundled icon after user
+    `PYI_ARGS`. A user-supplied `--icon=/custom/icon.ico` must
+    therefore be recognized so no duplicate option is appended.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    # The icon option is already supplied in `--option=value` form
+    build.config.PYI_ARGS = ["--icon=/custom/icon.ico"]
+    build.validate_pyi_arg(["-i", "--icon"], "/bundled/icon.ico")
+    # The existing option must be recognized and nothing appended
+    assert build.config.PYI_ARGS == ["--icon=/custom/icon.ico"]
 
 
 @mark.order(4)
@@ -159,7 +267,31 @@ def test_build_calc_dir_size(tmp_file: TmpFile) -> None:
     :type tmp_file: TmpFile
     """
     p = tmp_file()
-    assert isinstance(Build.calc_dir_size(p[0]), int)
+    size = Build.calc_dir_size(p[0])
+    assert isinstance(size, int)
+    # An empty directory falls back to the documented one-kilobyte floor
+    assert size == 1024
+    # A directory holding a large file must grow past the floor
+    (Path(p[0]) / "big.bin").write_bytes(b"\0" * (2048 * 1024))
+    assert Build.calc_dir_size(p[0]) > 1024
+
+
+@mark.order(4)
+def test_build_calc_dir_size_missing_path(tmp_file: TmpFile) -> None:
+    """
+    Checks that `calc_dir_size` fails on a path that does not exist.
+
+    `calc_dir_size` calls `Path(path).stat()` directly, so a missing
+    directory must surface as `FileNotFoundError` rather than a size.
+
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    """
+    # A directory that exists, but a path inside it that does not
+    d, _ = tmp_file(dir_="sizes", path="tmp.txt")
+    missing = join(d, "does-not-exist")
+    with raises(FileNotFoundError):
+        Build.calc_dir_size(missing)
 
 
 @mark.order(4)
@@ -167,7 +299,12 @@ def test_build_calc_dir_size(tmp_file: TmpFile) -> None:
     "command,output,exception",
     (
         (["echo", "test"], "test", does_not_raise()),
-        ([], "", raises(Exception))
+        ([], "", raises(ValueError)),
+        (
+                [executable, "-c", "import sys; sys.exit(2)"],
+                "",
+                raises(CalledProcessError)
+        )
     )
 )
 def test_build_run_command(
@@ -200,31 +337,159 @@ def test_build_run_command(
 
 
 @mark.order(4)
-def test_build_run_pyinstaller(
-    build: Build,
-    tmp_file: TmpFile,
-    capfd: CaptureFixture
+def test_build_run_command_streams_lines_to_method(
+    build: Build
 ) -> None:
     """
-    Checks that a PyInstaller run completes successfully.
+    Checks that `Build.run_command` forwards output lines to `method`.
 
-    A temporary script is built after the virtual environment is
-    created, and the captured output must contain the message that the
-    one-folder `COLLECT` step finished successfully.
+    A command printing two lines is run with `list.append` as the
+    `method` callback; each line must arrive stripped, and the returned
+    output must contain both lines with trailing whitespace removed.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    # Collect the lines passed to the callback
+    lines = []
+    output = build.run_command(
+        [executable, "-c", "print('one'); print('two')"], lines.append
+    )
+    assert lines == ["one", "two"]
+    assert output == "one\ntwo"
+
+
+@mark.order(4)
+def test_build_run_command_logs_redacted_command(
+    build: Build,
+    caplog: LogCaptureFixture
+) -> None:
+    """
+    Checks that `Build.run_command` logs the command with secrets masked.
+
+    A command carrying `--password secret` is executed under the `DEBUG`
+    log level; the debug record must name the flag but must not contain
+    the secret value.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
+    """
+    # Capture debug records emitted by the package logger
+    with caplog.at_level("DEBUG", logger="PyDeployment"):
+        output = build.run_command(
+            [executable, "-c", "print('ok')", "--password", "secret"]
+        )
+    assert output == "ok"
+    # The flag must be logged together with a masked value
+    assert "--password" in caplog.text
+    assert "secret" not in caplog.text
+
+
+@mark.order(4)
+def test_build_derive_state_defaults(build: Build) -> None:
+    """
+    Checks the fallback values derived by `_derive_state`.
+
+    With `VENV` and `PYI_VERSION` both unset, the virtual environment
+    must default to `build/venv` and the PyInstaller pin to
+    `PYI_VERSION`; with `VENV` set, that path must be used verbatim.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    # Unset both options so the fallbacks are exercised
+    build.config.VENV = None
+    build.config.PYI_VERSION = None
+    rebuilt = Build(build.config)
+    assert rebuilt.venv == abspath(join("build", "venv"))
+    assert rebuilt.pyi_version == PYI_VERSION
+    # A configured environment path must be used as given
+    build.config.VENV = "custom-venv"
+    assert Build(build.config).venv == "custom-venv"
+
+
+@mark.order(4)
+def test_build_confirm_delete_dirs_accepts_prompt(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_confirm_delete_dirs` deletes on an affirmative answer.
+
+    Both `build` and `dist` are created, the confirmation prompt is
+    enabled and `input` answers `Y`; the method must return `0` and
+    both directories must be gone.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
-    :param capfd: Capture fixture
-    :type capfd: _pytest.capture.CaptureFixture
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
     """
+    # Create both directories so the deletion branch removes them
+    tmp_file(dir_="build", path="artifact.txt")
+    tmp_file(dir_="dist", path="artifact.txt")
+    with monkeypatch.context() as m:
+        # Enable the confirmation prompt
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Answer the prompt with `Y`
+        m.setattr("builtins.input", lambda _: "Y")
+        assert build._confirm_delete_dirs() == 0
+    assert not exists("build")
+    assert not exists("dist")
+
+
+@mark.order(4)
+def test_build_run_pyinstaller(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run_pyinstaller` issues a non-interactive PyInstaller
+    command and moves the generated default spec file.
+
+    A temporary script is used as the target while the command runner
+    is stubbed; the `tmp.spec` file staged where PyInstaller would
+    generate it must be moved into `build`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory receives the moved spec file
+    tmp_file(dir_="build")
     _, p = tmp_file(path="tmp.py")
-    build._set_up_venv()
-    build.run_pyinstaller(p)
-    output = capfd.readouterr()
-    success = "INFO: Building COLLECT COLLECT-00.toc completed successfully."
-    assert success in output.err
+    # The default-named spec file PyInstaller would generate
+    with open("tmp.spec", "w", encoding="utf-8") as f:
+        f.write("")
+    # Record the command handed to the stub
+    commands = []
+    with monkeypatch.context() as m:
+        # Skip the real PyInstaller run
+        m.setattr(
+            build,
+            "run_command",
+            lambda cmd, method=None, **kw: commands.append(cmd) or ""
+        )
+        assert build.run_pyinstaller(p) == 0
+    # PyInstaller must have been invoked non-interactively on the target
+    assert "--noconfirm" in commands[0]
+    assert p in commands[0]
+    # The build interpreter must launch PyInstaller in optimized mode
+    assert commands[0][0] == build.py
+    assert commands[0][1:4] == ["-OO", "-m", "PyInstaller"]
+    # The configured log level must reach PyInstaller unchanged at INFO
+    assert commands[0][commands[0].index("--log") + 1] == "INFO"
+    # The generated spec file must have been moved into `build`
+    assert exists(join("build", "tmp.spec"))
 
 
 @mark.order(4)
@@ -232,7 +497,7 @@ def test_build_run_pyinstaller(
     "key",
     (
         "ICON", "LICENSE", "VENV", "REQUIREMENTS", "APPDATA",
-        "APPIMAGETOOL", "ENTI", "NSIS", "MAKENSIS"
+        "APPIMAGETOOL", "RUNTIME_FILE", "ENTI", "NSIS", "MAKENSIS"
     )
 )
 def test_build_validate_paths(
@@ -260,23 +525,36 @@ def test_build_validate_paths(
 
 
 @mark.order(4)
-def test_build_validate_paths_missing(build: Build, tmp_file: TmpFile) -> None:
+@mark.parametrize(
+    "key",
+    (
+        "ICON", "LICENSE", "VENV", "REQUIREMENTS", "APPDATA",
+        "APPIMAGETOOL", "RUNTIME_FILE", "ENTI", "NSIS", "MAKENSIS"
+    )
+)
+def test_build_validate_paths_missing(
+    build: Build,
+    tmp_file: TmpFile,
+    key: str
+) -> None:
     """
     Checks that `_validate_paths` rejects a missing configured path.
 
-    A configured `LICENSE` path that does not exist must produce a
-    non-zero return code.
+    Every key inspected by `_validate_paths` is set to a path that does
+    not exist, and the method must produce a non-zero return code.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
+    :param key: Configuration key
+    :type key: str
     """
     # Create a directory so the missing path is clearly absent
     d, _ = tmp_file(dir_="paths", path="tmp.txt")
-    build.config.LICENSE = f"{d}/missing.txt"
+    setattr(build.config, key, f"{d}/missing.txt")
     # Validation must fail for a non-existent configured file
-    assert build._validate_paths() != 0
+    assert build._validate_paths() == 1
 
 
 @mark.order(4)
@@ -291,7 +569,16 @@ def test_build_format_options(build: Build) -> None:
     """
     options = build._format_options()
     assert options.startswith("OPTIONS:\n{\n")
+    assert "FILENAME: tmp" in options
+    # Keys that are empty or outside DISPLAY_ORDER (e.g. LOG) are omitted
+    assert "LOG:" not in options
     assert options.endswith("}")
+    # Rendered keys must follow DISPLAY_ORDER
+    keys = [line.strip().split(":")[0] for line in options.splitlines()[2:-1]]
+    assert keys == [
+        key for key in DISPLAY_ORDER
+        if key in vars(build.config) and vars(build.config)[key]
+    ]
 
 
 @mark.order(4)
@@ -306,21 +593,47 @@ def test_build_format_options_redacts_sensitive(build: Build) -> None:
     :param build: Instance of Build
     :type build: pydeployment.build.Build
     """
-    # ===== BEGIN CHANGE =====
-    # # Set a sensitive option to a value that is easy to detect
-    # build.config.CERT = "super-secret-cert"
-    # options = build._format_options()
-    # # The raw sensitive value must not be rendered
-    # assert "super-secret-cert" not in options
-    # ===== END CHANGE =====
     # Give every sensitive option a value that is easy to detect
     for key in SENSITIVE_KEYS:
         setattr(build.config, key, f"super-secret-{key}")
     # Put a secret on the PyInstaller command line as well
     build.config.PYI_ARGS = ["--password", "super-secret-pyi"]
     options = build._format_options()
-    # No raw sensitive value must be rendered
     assert "super-secret" not in options
+    # Every sensitive key must be rendered as a masked value
+    for key in SENSITIVE_KEYS:
+        assert f"{key}: ***" in options
+    # The redacted PYI_ARGS list must still be printed with the value hidden
+    assert "PYI_ARGS: ['--password', '***']" in options
+
+
+@mark.order(4)
+def test_build_format_options_redacts_pyi_args_forms(build: Build) -> None:
+    """
+    Checks that `_format_options` masks every supported secret form in
+    `PYI_ARGS`.
+
+    The arguments contain secrets in the separate-argument, `=` and
+    glued short-flag forms; the rendered summary must mask all three
+    and must not contain any secret value.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    # One secret in each form accepted by `redact_command`
+    build.config.PYI_ARGS = [
+        "--password", "secret-separate",
+        "--password=secret-equals",
+        "-Psecret-glued"
+    ]
+    options = build._format_options()
+    # No secret value may reach the summary
+    assert "secret-" not in options
+    # Each form must be rendered with its value masked
+    assert (
+        "PYI_ARGS: ['--password', '***', '--password=***', '-P***']"
+        in options
+    )
 
 
 @mark.order(4)
@@ -367,6 +680,195 @@ def test_build_confirm_delete_dirs_declined(
 
 
 @mark.order(4)
+def test_build_confirm_delete_dirs_empty_input(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_confirm_delete_dirs` treats an empty answer as a
+    decline.
+
+    Pressing Enter sends an empty string to `input`; the response is
+    uppercased and compared with `Y`, so an empty answer must return
+    `1` and leave the `build` directory in place, even though the
+    prompt text shows `Y` as the default.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Create a build directory so the deletion branch is reached
+    tmp_file(dir_="build")
+    with monkeypatch.context() as m:
+        # Enable the confirmation prompt
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Answer the prompt with an empty line
+        m.setattr("builtins.input", lambda _: "")
+        assert build._confirm_delete_dirs() == 1
+    # An empty answer must not delete the directory
+    assert exists("build")
+
+
+@mark.order(4)
+@mark.parametrize(
+    "answer,code",
+    (
+        ("y", 0),
+        ("Y", 0),
+        ("yes", 1),
+        ("Y ", 1)
+    )
+)
+def test_build_confirm_delete_dirs_answer_forms(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch,
+    answer: str,
+    code: int
+) -> None:
+    """
+    Checks how `_confirm_delete_dirs` interprets different answers.
+
+    The answer is uppercased but not stripped or truncated, so a single
+    `y`/`Y` confirms deletion while `yes` and `Y ` (with a trailing
+    space) are treated as a decline and must leave the directory in
+    place.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param answer: Answer sent to the prompt
+    :type answer: str
+    :param code: Expected return code
+    :type code: int
+    """
+    # Create a build directory so the deletion branch is reached
+    tmp_file(dir_="build")
+    with monkeypatch.context() as m:
+        # Enable the confirmation prompt
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Answer the prompt with the given form
+        m.setattr("builtins.input", lambda _: answer)
+        assert build._confirm_delete_dirs() == code
+    # Only an accepted answer may delete the directory
+    assert exists("build") is (code == 1)
+
+
+@mark.order(4)
+def test_build_confirm_delete_dirs_eof(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_confirm_delete_dirs` propagates `EOFError`.
+
+    With a closed stdin `input` raises `EOFError`, which the method
+    does not catch; the error must reach the caller instead of being
+    silently treated as a decline.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Create a build directory so the prompt is reached
+    tmp_file(dir_="build")
+    def eof_input(_: str) -> str:
+        # Stand in for non-interactive stdin
+        raise EOFError
+    with monkeypatch.context() as m:
+        # Enable the confirmation prompt
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Prompting against closed stdin must fail loudly
+        m.setattr("builtins.input", eof_input)
+        with raises(EOFError):
+            build._confirm_delete_dirs()
+
+
+@mark.order(4)
+def test_build_confirm_delete_dirs_error_log_skips_prompt(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_confirm_delete_dirs` assumes deletion at `ERROR`
+    level.
+
+    A `build` directory exists, the confirmation prompt is enabled but
+    `LOG` is set to `ERROR`; deletion must proceed without calling
+    `input`, the method must return `0` and the directory must be gone.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Create a build directory so the deletion branch is reached
+    tmp_file(dir_="build")
+    # Prompting at this log level means the guard is missing
+    def fail_input(_: str) -> str:
+        # Any prompt is a failure
+        raise AssertionError("Deletion prompted at ERROR level")
+    with monkeypatch.context() as m:
+        # Enable prompting in case it is not skipped
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Use the log level that skips the prompt
+        m.setitem(build.config.__dict__, "LOG", "ERROR")
+        # Any prompt fails the test
+        m.setattr("builtins.input", fail_input)
+        assert build._confirm_delete_dirs() == 0
+    assert not exists("build")
+
+
+@mark.order(4)
+def test_build_confirm_delete_dirs_only_dist(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_confirm_delete_dirs` handles `dist` on its own.
+
+    Only `dist` exists and `NO_CONFIRM` is set; deletion must proceed
+    without prompting, the method must return `0` and `dist` must be
+    removed.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Only the `dist` directory exists
+    tmp_file(dir_="dist", path="artifact.txt")
+    # Prompting without confirmation means the guard is missing
+    def fail_input(_: str) -> str:
+        # Any prompt is a failure
+        raise AssertionError("Deletion prompted without confirmation")
+    with monkeypatch.context() as m:
+        # Deletion proceeds without prompting
+        m.setitem(build.config.__dict__, "NO_CONFIRM", True)
+        # Any prompt fails the test
+        m.setattr("builtins.input", fail_input)
+        assert build._confirm_delete_dirs() == 0
+    assert not exists("dist")
+
+
+@mark.order(4)
 def test_build_set_up_venv(build: Build, tmp_file: TmpFile, py: str) -> None:
     """
     Checks that `_set_up_venv` creates a usable interpreter.
@@ -390,6 +892,272 @@ def test_build_set_up_venv(build: Build, tmp_file: TmpFile, py: str) -> None:
 
 
 @mark.order(4)
+def test_build_set_up_venv_pins_pyinstaller(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks the pip commands issued by `_set_up_venv`.
+
+    The environment is created at `self.venv`; when `REQUIREMENTS` is
+    set, a `pip install -r` command must be run first, followed by a
+    command that installs PyInstaller pinned to `self.pyi_version`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    _, req = tmp_file(dir_="reqs", path="requirements.txt")
+    # Record environment creation and pip invocations
+    created = []
+    commands = []
+    def fake_create(path: str, **kwargs: object) -> None:
+        # Record the environment path; kwargs are not under test
+        created.append(path)
+    def fake_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Record the pip command without executing it
+        commands.append(cmd)
+        return ""
+    with monkeypatch.context() as m:
+        # Skip the real venv creation and pip runs
+        m.setattr("pydeployment.build.create", fake_create)
+        m.setattr(build, "run_command", fake_run)
+        # Supply a requirements file and a recognizable PyInstaller pin
+        m.setitem(build.config.__dict__, "REQUIREMENTS", req)
+        m.setattr(build, "pyi_version", "9.9.9")
+        assert build._set_up_venv() == 0
+    assert created == [build.venv]
+    assert commands[0] == [build.py, "-m", "pip", "install", "-r", req]
+    assert commands[1] == [
+        build.py, "-m", "pip", "install", "pyinstaller==9.9.9"
+    ]
+
+
+@mark.order(4)
+def test_build_set_up_venv_unpinned_pyinstaller(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_set_up_venv` installs unpinned PyInstaller when no
+    version is set.
+
+    With `pyi_version` cleared and no requirements file, the only pip
+    command must install plain `pyinstaller` without a version pin.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    commands = []
+    def fake_create(path: str, **kwargs: object) -> None:
+        # Skip the real environment creation
+        pass
+    def fake_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Record the pip command without executing it
+        commands.append(cmd)
+        return ""
+    with monkeypatch.context() as m:
+        # Skip the real venv creation and pip runs
+        m.setattr("pydeployment.build.create", fake_create)
+        m.setattr(build, "run_command", fake_run)
+        # Clear the requirements file and PyInstaller pin
+        m.setitem(build.config.__dict__, "REQUIREMENTS", None)
+        m.setattr(build, "pyi_version", None)
+        assert build._set_up_venv() == 0
+    assert commands == [[build.py, "-m", "pip", "install", "pyinstaller"]]
+
+
+@mark.order(4)
+def test_build_set_up_venv_requirements_without_pin(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_set_up_venv` installs unpinned PyInstaller after the
+    requirements file when no PyInstaller version is set.
+
+    With `REQUIREMENTS` set and `pyi_version` cleared, the requirements
+    file must be installed first and PyInstaller must be installed
+    without a version pin.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    _, req = tmp_file(dir_="reqs", path="requirements.txt")
+    # Record the pip invocations that are attempted
+    commands = []
+    def fake_create(path: str, **kwargs: object) -> None:
+        # Skip the real environment creation
+        pass
+    def fake_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Record the pip command without executing it
+        commands.append(cmd)
+        return ""
+    with monkeypatch.context() as m:
+        # Skip the real venv creation and pip runs
+        m.setattr("pydeployment.build.create", fake_create)
+        m.setattr(build, "run_command", fake_run)
+        # Supply a requirements file but no PyInstaller pin
+        m.setitem(build.config.__dict__, "REQUIREMENTS", req)
+        m.setattr(build, "pyi_version", None)
+        assert build._set_up_venv() == 0
+    # The requirements file is installed first, then unpinned PyInstaller
+    assert commands == [
+        [build.py, "-m", "pip", "install", "-r", req],
+        [build.py, "-m", "pip", "install", "pyinstaller"]
+    ]
+
+
+@mark.order(4)
+def test_build_set_up_venv_requirements_failure_stops_pyinstaller(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that a failed requirements installation aborts setup.
+
+    The environment creation is stubbed and the command runner is
+    replaced with a stub raising `CalledProcessError`; `_set_up_venv`
+    must propagate the error and must not go on to install PyInstaller.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    _, req = tmp_file(dir_="reqs", path="requirements.txt")
+    # Record the pip invocations that are attempted
+    commands = []
+    def fake_create(path: str, **kwargs: object) -> None:
+        # Skip the real environment creation
+        pass
+    def fail_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Record the command and stand in for a non-zero pip exit
+        commands.append(cmd)
+        raise CalledProcessError(1, cmd)
+    with monkeypatch.context() as m:
+        # Skip the real venv creation and pip runs
+        m.setattr("pydeployment.build.create", fake_create)
+        m.setattr(build, "run_command", fail_run)
+        # Supply a requirements file so the first pip step runs
+        m.setitem(build.config.__dict__, "REQUIREMENTS", req)
+        with raises(CalledProcessError):
+            build._set_up_venv()
+    # PyInstaller must not be installed after the requirements step fails
+    assert len(commands) == 1
+
+
+@mark.order(4)
+def test_build_set_up_venv_creation_failure(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that a failed environment creation aborts setup.
+
+    `create` is replaced with a stub raising `OSError`; `_set_up_venv`
+    must propagate the error and must not run any pip command.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record any pip command that might run
+    commands = []
+    def fail_create(path: str, **kwargs: object) -> None:
+        # Stand in for a failed virtual environment creation
+        raise OSError("venv creation failed")
+    def fake_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Record the pip command without executing it
+        commands.append(cmd)
+        return ""
+    with monkeypatch.context() as m:
+        # Skip the real venv creation and pip runs
+        m.setattr("pydeployment.build.create", fail_create)
+        m.setattr(build, "run_command", fake_run)
+        with raises(OSError):
+            build._set_up_venv()
+    # No pip command may run when the environment cannot be created
+    assert not commands
+
+
+@mark.order(4)
+def test_build_set_up_venv_create_options(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks the options handed to `venv.create` by `_set_up_venv`.
+
+    The environment must be created from scratch with pip and upgraded
+    dependencies and with system site packages enabled; `create` and
+    the command runner are stubbed so no environment is actually built.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record the keyword options passed to environment creation
+    options = {}
+    def fake_create(path: str, **kwargs: object) -> None:
+        # Capture the creation options without creating an environment
+        options.update(kwargs)
+    def fake_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Skip the pip commands without executing them
+        return ""
+    with monkeypatch.context() as m:
+        # Skip the real venv creation and pip runs
+        m.setattr("pydeployment.build.create", fake_create)
+        m.setattr(build, "run_command", fake_run)
+        assert build._set_up_venv() == 0
+    # The environment must be recreated (not reused) with pip available
+    assert options["clear"] is True
+    assert options["with_pip"] is True
+    assert options["upgrade_deps"] is True
+    assert options["system_site_packages"] is True
+
+
+@mark.order(4)
 def test_build_clean(build: Build) -> None:
     """
     Checks that `_clean` returns `0` when removing build artifacts.
@@ -398,6 +1166,50 @@ def test_build_clean(build: Build) -> None:
     :type build: pydeployment.build.Build
     """
     assert build._clean() == 0
+
+
+@mark.order(4)
+def test_build_clean_removes_artifacts(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_clean` removes existing build and dist directories.
+
+    Both directories are created with a file inside, `_clean` is run,
+    and neither directory may remain afterward. This exercises the
+    deletion path rather than the early-return path used when the
+    directories do not exist.
+    """
+    tmp_file(dir_="build", path="artifact.txt")
+    tmp_file(dir_="dist", path="artifact.txt")
+    assert build._clean() == 0
+    assert not exists("build")
+    assert not exists("dist")
+
+
+@mark.order(4)
+def test_build_clean_removes_readonly_file(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_clean` removes read-only artifacts.
+
+    A file inside `build` is made read-only before `_clean` runs, so
+    the chmod branch that exists to address Windows permission errors is
+    exercised; the directory must be gone afterward.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    """
+    _, p = tmp_file(dir_="build", path="readonly.txt")
+    # Make the artifact read-only so deletion needs the chmod fixup
+    chmod(p, 0o444)
+    assert build._clean() == 0
+    assert not exists("build")
 
 
 @mark.order(4)
@@ -415,6 +1227,14 @@ def test_build_move_app(build: Build, tmp_file: TmpFile) -> None:
     """
     _, p = tmp_file(path="tmp.txt")
     assert build._move_app(p) == 0
+    # The package must now live in the configured output directory
+    assert exists(join(build.config.OUTDIR, basename(p)))
+    # A missing output directory, including its parents, must be created
+    nested = tmp_file(dir_="nested")[0]
+    build.config.OUTDIR = join(nested, "does", "not", "exist")
+    _, q = tmp_file(dir_="pkg", path="pkg.bin")
+    assert build._move_app(q) == 0
+    assert exists(join(build.config.OUTDIR, basename(q)))
 
 
 @mark.order(4)
@@ -517,15 +1337,23 @@ def test_build_run_archive(
         # Enable archive mode
         m.setitem(build.config.__dict__, "ARCHIVE", True)
         # Stub the steps that touch the filesystem
-        m.setattr(build, "_validate_paths", lambda: calls.append("validate") or 0)
+        m.setattr(
+            build,
+            "_validate_paths",
+            lambda: calls.append("validate") or 0
+        )
         m.setattr(build, "_set_up_venv", lambda: calls.append("venv") or 0)
         m.setattr(build, "make_arc", lambda: calls.append("archive") or p)
         m.setattr(build, "make_app", lambda: calls.append("app") or p)
         m.setattr(build, "_clean", lambda: calls.append("clean") or 0)
-        m.setattr(build, "_move_app", lambda package: calls.append("move") or 0)
+        m.setattr(
+            build,
+            "_move_app",
+            lambda package: calls.append(("move", package)) or 0
+        )
         assert build.run() == 0
         # Archive packaging must replace application packaging
-        assert calls == ["validate", "venv", "archive", "clean", "move"]
+        assert calls == ["validate", "venv", "archive", "clean", ("move", p)]
 
 
 @mark.order(4)
@@ -557,6 +1385,567 @@ def test_build_run_make_app_failure(
         # Packaging failure must stop cleanup and the move
         assert "clean" not in calls
         assert "move" not in calls
+
+
+@mark.order(4)
+def test_build_run_propagates_make_app_exception(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` propagates an exception raised while packaging.
+
+    `make_app` is replaced with a stub raising `CalledProcessError`, as
+    a failing PyInstaller run does; `run` must let the error reach the
+    caller and must not run cleanup or the final move.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record calls made after packaging
+    calls = []
+    def fail_make() -> str:
+        # Stand in for a PyInstaller failure during packaging
+        raise CalledProcessError(1, ["pyinstaller"])
+    with monkeypatch.context() as m:
+        # Stub the steps around packaging
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: 0)
+        m.setattr(build, "make_app", fail_make)
+        m.setattr(build, "_clean", lambda: calls.append("clean") or 0)
+        m.setattr(
+            build, "_move_app", lambda package: calls.append("move") or 0
+        )
+        with raises(CalledProcessError):
+            build.run()
+    # A packaging exception must stop cleanup and the move
+    assert "clean" not in calls
+    assert "move" not in calls
+
+
+@mark.order(4)
+def test_build_run_make_arc_failure(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` returns an archive packaging failure code.
+
+    With `ARCHIVE` set and `make_arc` stubbed to return `1`, `run` must
+    return `1` and must not run cleanup or the final move.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record calls made after packaging
+    calls = []
+    with monkeypatch.context() as m:
+        # Enable archive mode and stub the steps around packaging
+        m.setitem(build.config.__dict__, "ARCHIVE", True)
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: 0)
+        m.setattr(build, "make_arc", lambda: 1)
+        m.setattr(build, "_clean", lambda: calls.append("clean") or 0)
+        m.setattr(build, "_move_app", lambda package: calls.append("move") or 0)
+        assert build.run() == 1
+        # Packaging failure must stop cleanup and the move
+        assert "clean" not in calls
+        assert "move" not in calls
+
+
+@mark.order(4)
+def test_build_run_validation_failure(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` stops when path validation fails.
+
+    `_validate_paths` is stubbed to return `1`; `run` must return `1`
+    without setting up the environment, packaging or moving anything.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record any step that would run after validation
+    calls = []
+    with monkeypatch.context() as m:
+        # Fail path validation
+        m.setattr(build, "_validate_paths", lambda: 1)
+        # Stub the remaining steps
+        m.setattr(build, "_set_up_venv", lambda: calls.append("venv") or 0)
+        m.setattr(build, "make_app", lambda: calls.append("make") or "")
+        assert build.run() == 1
+        # Nothing may run after a failed validation
+        assert not calls
+
+
+@mark.order(4)
+def test_build_run_venv_failure_code(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` stops when `_set_up_venv` returns a failure code.
+
+    `_validate_paths` is stubbed to succeed and `_set_up_venv` to
+    return `1`; `run` must return `1` without calling packaging, so a
+    non-zero environment-setup code is not silently ignored.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record whether packaging ran
+    calls = []
+    with monkeypatch.context() as m:
+        # Validate paths and reach environment setup
+        m.setattr(build, "_validate_paths", lambda: 0)
+        # Report a failed environment setup through the return code
+        m.setattr(build, "_set_up_venv", lambda: 1)
+        # Record packaging in case the failure is swallowed
+        m.setattr(build, "make_app", lambda: calls.append("make") or "")
+        assert build.run() == 1
+        # Packaging must not run after environment setup fails
+        assert not calls
+
+
+@mark.order(4)
+def test_build_run_propagates_venv_failure(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` aborts when setting up the virtual environment
+    raises.
+
+    `_validate_paths` succeeds and `_set_up_venv` raises
+    `CalledProcessError`, as the module-level command runner does when
+    `pip install` exits non-zero; `run` must propagate the error and
+    must not call packaging.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record whether packaging ran
+    calls = []
+    def fail_venv() -> int:
+        # Stand in for a failed pip installation
+        raise CalledProcessError(1, ["pip", "install", "pyinstaller"])
+    def fake_make() -> str:
+        # Record packaging if it is reached
+        calls.append("make")
+        return ""
+    with monkeypatch.context() as m:
+        # Validate paths and reach environment setup
+        m.setattr(build, "_validate_paths", lambda: 0)
+        # Fail environment setup
+        m.setattr(build, "_set_up_venv", fail_venv)
+        # Record packaging in case the failure is swallowed
+        m.setattr(build, "make_app", fake_make)
+        with raises(CalledProcessError):
+            build.run()
+    # Packaging must not run after environment setup fails
+    assert not calls
+
+
+@mark.order(4)
+def test_build_run_move_app_failure(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` returns the failure code from `_move_app`.
+
+    Every earlier step is stubbed to succeed, packaging returns a
+    temporary path and `_move_app` is stubbed to return `1`; `run`
+    must return `1` rather than reporting success.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A package path the stubbed packaging step can return
+    _, p = tmp_file(path="tmp.txt")
+    with monkeypatch.context() as m:
+        # Stub the steps before the move
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: 0)
+        m.setattr(build, "make_app", lambda: p)
+        m.setattr(build, "_clean", lambda: 0)
+        # Fail the final move while recording the package path
+        received = []
+        m.setattr(
+            build,
+            "_move_app",
+            lambda package: received.append(package) or 1
+        )
+        assert build.run() == 1
+        # `run` must hand packaging's returned path to `_move_app`
+        assert received == [p]
+
+
+@mark.order(4)
+def test_build_run_skips_confirmation_at_warning(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` does not ask for confirmation at `WARNING` level.
+
+    `LOG` is set to `WARNING` and `NO_CONFIRM` is cleared, while
+    `input` is replaced with a stub that fails the test if it is
+    called; `run` must succeed without prompting.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A package path the stubbed packaging step can return
+    _, p = tmp_file(path="tmp.txt")
+    # Prompting at this log level means the guard is missing
+    def fail_input(_: str) -> str:
+        # Any prompt is a failure
+        raise AssertionError("Build prompted at WARNING level")
+    with monkeypatch.context() as m:
+        # Use a log level that skips the confirmation prompt
+        m.setitem(build.config.__dict__, "LOG", "WARNING")
+        # Enable prompting in case it is not skipped
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Stub the steps that touch the filesystem
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: 0)
+        m.setattr(build, "make_app", lambda: p)
+        m.setattr(build, "_clean", lambda: 0)
+        m.setattr(build, "_move_app", lambda package: 0)
+        # Any prompt fails the test
+        m.setattr("builtins.input", fail_input)
+        assert build.run() == 0
+
+
+@mark.order(4)
+def test_build_run_pyinstaller_warning_log_level(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run_pyinstaller` translates `WARNING` to `WARN`.
+
+    PyInstaller does not accept `--log WARNING`; with `LOG` set to
+    `WARNING`, the recorded command must pass `--log WARN`. The command
+    runner is stubbed and the generated spec file is staged so the
+    move into `build` succeeds.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory receives the moved spec file
+    tmp_file(dir_="build")
+    # A script target and the spec file PyInstaller would generate
+    _, p = tmp_file(path="app.py")
+    with open("app.spec", "w", encoding="utf-8") as f:
+        f.write("")
+    # Record the command handed to the stub
+    commands = []
+    with monkeypatch.context() as m:
+        # Use the log level that needs translating
+        m.setitem(build.config.__dict__, "LOG", "WARNING")
+        # Skip the real PyInstaller run
+        m.setattr(
+            build,
+            "run_command",
+            lambda cmd, method=None, **kw: commands.append(cmd) or ""
+        )
+        assert build.run_pyinstaller(p) == 0
+    # PyInstaller must be told `WARN`, not `WARNING`
+    index = commands[0].index("--log")
+    assert commands[0][index + 1] == "WARN"
+
+
+@mark.order(4)
+@mark.parametrize("name_flag", ("-n", "--name"))
+def test_build_run_pyinstaller_moves_generated_spec(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch,
+    name_flag: str
+) -> None:
+    """
+    Checks that `run_pyinstaller` moves the spec file PyInstaller
+    generates.
+
+    With `-n custom` and `--specpath specs` in `PYI_ARGS` and a spec
+    file staged where PyInstaller would write it, the spec file must be
+    moved into `build` under the custom name. `run_command` is stubbed
+    so PyInstaller is not actually executed.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory receives the moved spec file
+    tmp_file(dir_="build")
+    # The `--specpath` directory holds the generated spec file
+    d = tmp_file(dir_="specs")[0]
+    with open(join(d, "custom.spec"), "w", encoding="utf-8") as f:
+        f.write("")
+    # Record the command handed to the stub
+    commands = []
+    with monkeypatch.context() as m:
+        # Provide the name and specpath options
+        m.setitem(
+            build.config.__dict__, "PYI_ARGS", [
+                name_flag, "custom", "--specpath", "specs"
+            ]
+        )
+        # Skip the real PyInstaller run
+        m.setattr(
+            build,
+            "run_command",
+            lambda cmd, method=None, **kw: commands.append(cmd) or ""
+        )
+        assert build.run_pyinstaller("app.py") == 0
+    # PyInstaller must have been invoked non-interactively
+    assert "--noconfirm" in commands[0]
+    assert commands[0][-5:] == [
+        "app.py", name_flag, "custom", "--specpath", "specs"
+    ]
+    # The generated spec file must have been moved into `build`
+    assert exists(join("build", "custom.spec"))
+
+
+@mark.order(4)
+def test_build_run_pyinstaller_moves_generated_spec_equals_form(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run_pyinstaller` honors `--name=value` and
+    `--specpath=value` in `PYI_ARGS`.
+
+    PyInstaller accepts the equals form for long options; the generated
+    spec file must be looked up under the custom name and spec path and
+    moved into `build`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory receives the moved spec file
+    tmp_file(dir_="build")
+    # The `--specpath` directory holds the generated spec file
+    tmp_file(dir_="specs")
+    with open(join("specs", "custom.spec"), "w", encoding="utf-8") as f:
+        f.write("")
+    # Record the command handed to the stub
+    commands = []
+    with monkeypatch.context() as m:
+        # Use the equals form for both name and spec path
+        m.setitem(
+            build.config.__dict__, "PYI_ARGS", [
+                "--name=custom", "--specpath=specs"
+            ]
+        )
+        # Skip the real PyInstaller run
+        m.setattr(
+            build,
+            "run_command",
+            lambda cmd, method=None, **kw: commands.append(cmd) or ""
+        )
+        assert build.run_pyinstaller("app.py") == 0
+    # The generated spec file must have been moved into `build`
+    assert exists(join("build", "custom.spec"))
+    # PyInstaller must have received the equals-form options unchanged
+    assert "--name=custom" in commands[0]
+    assert "--specpath=specs" in commands[0]
+
+
+@mark.order(4)
+def test_build_run_pyinstaller_name_flag_without_specpath(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run_pyinstaller` moves a renamed spec file generated in
+    the working directory.
+
+    With `-n custom` and no `--specpath` in `PYI_ARGS`, PyInstaller
+    writes the spec file beside the current directory; a `custom.spec`
+    staged there must be moved into `build`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory receives the moved spec file
+    tmp_file(dir_="build")
+    # The spec file PyInstaller would generate under the custom name
+    with open("custom.spec", "w", encoding="utf-8") as f:
+        f.write("")
+    # Record the command handed to the stub
+    commands = []
+    with monkeypatch.context() as m:
+        # Provide only the name option, so no spec path is set
+        m.setitem(build.config.__dict__, "PYI_ARGS", ["-n", "custom"])
+        # Skip the real PyInstaller run
+        m.setattr(
+            build,
+            "run_command",
+            lambda cmd, method=None, **kw: commands.append(cmd) or ""
+        )
+        assert build.run_pyinstaller("app.py") == 0
+    # PyInstaller must have been invoked non-interactively
+    assert "--noconfirm" in commands[0]
+    # The renamed spec file must have been moved into `build`
+    assert exists(join("build", "custom.spec"))
+
+
+@mark.order(4)
+def test_build_run_pyinstaller_spec_target(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run_pyinstaller` leaves a spec target in place.
+
+    With `MODE` set to `SPEC` the target itself is the spec file, so no
+    generated spec may be moved into `build`; the PyInstaller command
+    must name the target and the file must still exist afterward.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    _, spec = tmp_file(path="app.spec")
+    # Record the command handed to the stub
+    commands = []
+    with monkeypatch.context() as m:
+        # A spec target must not trigger the generated-spec move
+        m.setitem(build.config.__dict__, "MODE", "SPEC")
+        m.setattr(
+            build,
+            "run_command",
+            lambda cmd, method=None, **kw: commands.append(cmd) or ""
+        )
+        assert build.run_pyinstaller(spec) == 0
+    # PyInstaller must be invoked on the spec file itself
+    assert commands[0][-1] == spec
+    # The user's spec file must not have been moved away
+    assert exists(spec)
+
+
+@mark.order(4)
+def test_build_run_pyinstaller_failure_propagates(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that a failing PyInstaller run is not reported as success.
+
+    The build's command runner is replaced with a stub raising
+    `CalledProcessError`, as the module-level `run_command` does when
+    PyInstaller exits non-zero; `run_pyinstaller` must propagate the
+    error and the generated spec file must not be moved into `build`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory is where the spec file would be moved
+    tmp_file(dir_="build")
+    # A script target and the spec file PyInstaller would generate
+    _, p = tmp_file(path="app.py")
+    with open("app.spec", "w", encoding="utf-8") as f:
+        f.write("")
+    def fail_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Stand in for a non-zero PyInstaller exit
+        raise CalledProcessError(1, cmd)
+    with monkeypatch.context() as m:
+        # Skip the real PyInstaller run with a failing stub
+        m.setattr(build, "run_command", fail_run)
+        with raises(CalledProcessError):
+            build.run_pyinstaller(p)
+    # The generated spec file must not have been moved on failure
+    assert not exists(join("build", "app.spec"))
+    assert exists("app.spec")
+
+
+@mark.order(4)
+def test_build_run_pyinstaller_missing_generated_spec(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run_pyinstaller` fails when PyInstaller produced no
+    spec file.
+
+    The command runner is stubbed to report success without writing the
+    spec file PyInstaller would normally generate; the move into
+    `build` is unguarded and must surface as `FileNotFoundError`
+    instead of being silently skipped.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory is where the spec file would be moved
+    tmp_file(dir_="build")
+    # A script target whose spec file is never created
+    _, p = tmp_file(path="app.py")
+    with monkeypatch.context() as m:
+        # Report a successful PyInstaller run with no generated spec
+        m.setattr(build, "run_command", lambda cmd, method=None, **kw: "")
+        with raises(FileNotFoundError):
+            build.run_pyinstaller(p)
 
 
 @mark.order(4)
@@ -634,6 +2023,54 @@ def test_build_run_confirm_delete_failure(
 
 
 @mark.order(4)
+def test_build_run_replaces_existing_artifacts(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` deletes pre-existing artifacts and then builds.
+
+    `build` and `dist` are created with a file inside and `NO_CONFIRM`
+    is set, so the real `_confirm_delete_dirs` removes both without
+    prompting; packaging must see neither directory and `run` must
+    return `0`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Pre-existing artifacts the build must remove before packaging
+    tmp_file(dir_="build", path="artifact.txt")
+    tmp_file(dir_="dist", path="artifact.txt")
+    # Record the state of the artifact directories at packaging time
+    observed = []
+    # A package path the stubbed move step can consume
+    _, p = tmp_file(dir_="pkg", path="pkg.bin")
+    def fake_make() -> str:
+        # Record whether the old directories were deleted first
+        observed.append((exists("build"), exists("dist")))
+        return p
+    with monkeypatch.context() as m:
+        # Deletion proceeds without prompting
+        m.setitem(build.config.__dict__, "NO_CONFIRM", True)
+        # Stub the steps that would touch the filesystem
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: 0)
+        m.setattr(build, "make_app", fake_make)
+        m.setattr(build, "_move_app", lambda package: 0)
+        assert build.run() == 0
+    # Both directories must have been gone before packaging started
+    assert observed == [(False, False)]
+    # The final cleanup must have removed them again
+    assert not exists("build")
+    assert not exists("dist")
+
+
+@mark.order(4)
 def test_build_run_declined_confirmation(
     build: Build,
     monkeypatch: MonkeyPatch
@@ -657,6 +2094,124 @@ def test_build_run_declined_confirmation(
         raise AssertionError("Build started without confirmation")
     with monkeypatch.context() as m:
         # Enable the confirmation prompt
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Validate paths successfully so the prompt is reached
+        m.setattr(build, "_validate_paths", lambda: 0)
+        # Answer the prompt with `n`
+        m.setattr("builtins.input", lambda _: "n")
+        # Guard against building anyway
+        m.setattr(build, "make_app", fail)
+        assert build.run() == 1
+
+
+@mark.order(4)
+def test_build_run_confirmation_eof(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` propagates `EOFError` from the confirmation
+    prompt.
+
+    With `NO_CONFIRM` cleared and `input` raising `EOFError`, as on
+    non-interactive stdin, `run` must let the error reach the caller
+    and must not start packaging.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A build must never start when the prompt cannot be answered
+    def fail() -> str:
+        # Reaching packaging means the prompt was bypassed
+        raise AssertionError("Build started without confirmation")
+    def eof_input(_: str) -> str:
+        # Stand in for non-interactive stdin
+        raise EOFError
+    with monkeypatch.context() as m:
+        # Enable the confirmation prompt
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Validate paths successfully so the prompt is reached
+        m.setattr(build, "_validate_paths", lambda: 0)
+        # Prompting against closed stdin must fail loudly
+        m.setattr("builtins.input", eof_input)
+        # Guard against building anyway
+        m.setattr(build, "make_app", fail)
+        with raises(EOFError):
+            build.run()
+
+
+@mark.order(4)
+def test_build_run_accepts_confirmation(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` proceeds when the build confirmation is accepted.
+
+    `NO_CONFIRM` is cleared and `input` answers `y`; the packaging step
+    must run and `run` must return `0`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Record whether packaging ran
+    calls = []
+    # A package path the stubbed move step can consume
+    _, p = tmp_file(path="tmp.txt")
+    with monkeypatch.context() as m:
+        # Enable the confirmation prompt
+        m.setitem(build.config.__dict__, "NO_CONFIRM", False)
+        # Stub the steps that touch the filesystem
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: 0)
+        m.setattr(build, "make_app", lambda: calls.append("make") or p)
+        m.setattr(build, "_clean", lambda: calls.append("clean") or 0)
+        m.setattr(
+            build, "_move_app", lambda package: calls.append("move") or 0
+        )
+        # Accept the build confirmation with a lowercase answer
+        m.setattr("builtins.input", lambda _: "y")
+        assert build.run() == 0
+    # Packaging must run after the confirmation is accepted
+    assert calls == ["make", "clean", "move"]
+
+
+@mark.order(4)
+@mark.parametrize("level", ("DEBUG", "INFO"))
+def test_build_run_prompts_at_debug_and_info(
+    build: Build,
+    monkeypatch: MonkeyPatch,
+    level: str
+) -> None:
+    """
+    Checks that `run` asks for confirmation at `DEBUG` as well as `INFO`
+    level.
+
+    `LOG` is set to each prompting level and `NO_CONFIRM` is cleared,
+    with `input` answering `n`; `run` must return `1` without starting
+    packaging, so dropping `DEBUG` from the guard would fail this test.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param level: Log level under test
+    :type level: str
+    """
+    # A build must never start after a declined prompt
+    def fail() -> str:
+        # Reaching packaging means the prompt was skipped
+        raise AssertionError("Build started without confirmation")
+    with monkeypatch.context() as m:
+        # Use the prompting log level and enable the prompt
+        m.setitem(build.config.__dict__, "LOG", level)
         m.setitem(build.config.__dict__, "NO_CONFIRM", False)
         # Validate paths successfully so the prompt is reached
         m.setattr(build, "_validate_paths", lambda: 0)

@@ -27,8 +27,8 @@ class BuildWindows(Build):
         directory, `WINDOWS_`-prefixed configuration values are
         applied, missing settings are defaulted to the bundled
         `default.ico` icon, `build.nsi` template and `makensis.exe`
-        path, and the icon and windowed-mode options are added to
-        `PYI_ARGS` for script targets.
+        path, and the icon option is added to `PYI_ARGS` for script
+        targets.
 
         :param config: Configuration
         :type config: argparse.Namespace
@@ -65,19 +65,20 @@ class BuildWindows(Build):
         """
         return join(self.dir, "NSISPortable", "App", "NSIS", "makensis.exe")
 
-    def _make_app_from_appdir(self, appdir: str) -> str:
+    def _make_app_from_appdir(self, appdir: str) -> str | int:
         """
         Compiles the NSIS installer for an application directory.
 
         The configured NSIS template, the icon and the optional license
         file are copied into `build`, `makensis` is run on the
         template, and the resulting `.exe` is moved into the current
-        working directory and returned by name.
+        working directory and returned by name. Returns `1` if no
+        `.exe` file is found.
 
         :param appdir: Path to app directory
         :type appdir: str
-        :return: Package filename
-        :rtype: str
+        :return: Package filename or return code
+        :rtype: str | int
         """
         self.logger.info(f"Packaging app: {basename(appdir)}")
         self.logger.debug(f"Copying build files")
@@ -113,7 +114,11 @@ class BuildWindows(Build):
         self.logger.info("Running makensis")
         self.run_command([self.config.MAKENSIS, nsis], self.logger.info)
         self.logger.debug("Finished running makensis")
-        package = glob(join("build", "*.exe"))[0]
+        try:
+            package = glob(join("build", "*.exe"))[0]
+        except IndexError:
+            self.logger.error("makensis did not produce an installer")
+            return 1
         # Move file to current working directory
         self.logger.debug(f"Moving app to current working directory")
         move(package, basename(package))
@@ -134,7 +139,14 @@ class BuildWindows(Build):
         :rtype: str | int
         """
         self.run_pyinstaller(self.config.TARGET)
-        appdir = glob(join("dist", "*"))[0]
+        try:
+            appdir = glob(join("dist", "*"))[0]
+        except IndexError:
+            self.logger.error(
+                "PyInstaller appears to have created a one-file bundled "
+                "executable. Be sure to create a one-folder bundle instead."
+            )
+            return 1
         if not isdir(appdir):
             self.logger.error(
                 "PyInstaller appears to have created a one-file bundled "
