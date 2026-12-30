@@ -57,6 +57,29 @@ class Build:
         self.logger.setLevel(self.config.LOG)
         self.dir = abspath(str(files(__package__)))
         self.arch = machine()
+        self._derive_state()
+        # Remove --distpath option and its value from the PYI_ARGS list
+        args = self.config.PYI_ARGS
+        for index, arg in enumerate(list(args)):
+            if arg == "--distpath":
+                del args[index:index + 2]
+                break
+            if arg.startswith("--distpath="):
+                del args[index]
+                break
+        self.config.PYI_ARGS = args
+
+    def _derive_state(self) -> None:
+        """
+        Derives the interpreter, package and PyInstaller-version state
+        from the configuration.
+
+        Kept separate so `override_platform_vars` can recompute the
+        derived attributes after copying platform-prefixed values onto
+        their generic names; otherwise a prefixed `FILENAME`, `VERSION`,
+        `VENV` or `PYI_VERSION` would be applied after the package name
+        and interpreter path were already computed.
+        """
         if self.is_set("VENV"):
             self.venv = self.config.VENV
         else:
@@ -70,12 +93,6 @@ class Build:
             self.pyi_version = self.config.PYI_VERSION
         else:
             self.pyi_version = PYI_VERSION
-        # Remove --distpath option and its value from the PYI_ARGS list
-        if "--distpath" in self.config.PYI_ARGS:
-            args = self.config.PYI_ARGS
-            index = args.index("--distpath")
-            del args[index:index + 2]
-            self.config.PYI_ARGS = args
 
     def override_platform_vars(self, prefix: str) -> int:
         """
@@ -93,13 +110,14 @@ class Build:
         :return: Return code
         :rtype: int
         """
-        for key in vars(self.config).keys():
+        for key in list(vars(self.config).keys()):
             if key.startswith(prefix):
                 setattr(
                     self.config,
                     key.removeprefix(prefix),
                     getattr(self.config, key)
                 )
+        self._derive_state()
         return 0
 
     def validate_pyi_arg(self, opts: list[str], arg: str) -> int:
