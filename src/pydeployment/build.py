@@ -246,6 +246,11 @@ class Build:
         """
         self.logger.info("Running PyInstaller")
         log = self.config.LOG if self.config.LOG != "WARNING" else "WARN"
+        # A target whose name starts with `-` would be parsed by
+        # PyInstaller as an option instead of as a script
+        if target.startswith("-"):
+            self.logger.error(f"Invalid target name: {target}")
+            return 1
         cmd = [
             self.py, "-OO", "-m", "PyInstaller", "--noconfirm",
             "--log", log, target

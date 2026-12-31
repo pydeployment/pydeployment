@@ -103,6 +103,15 @@ class BuildLinux(Build):
         # Path to desktop file
         path = join(appdir, "usr", "share", "applications")
         makedirs(path, exist_ok=True)
+        # `ID` becomes part of a file name and may come from an untrusted
+        # `.env`; reject values that could escape the applications dir
+        if (
+                not str(self.config.ID) or
+                basename(str(self.config.ID)) != str(self.config.ID) or
+                str(self.config.ID) in (".", "..")
+        ):
+            self.logger.error(f"Invalid desktop file ID: {self.config.ID}")
+            return 1
         path = join(path, f"{self.config.ID}.desktop")
         self.logger.debug(f"Creating desktop file: {basename(path)}")
         # Handle desktop entry defaults
