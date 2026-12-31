@@ -185,7 +185,7 @@ def test_build_macos_notarize_app_without_credentials(
         assert build_macos._notarize_app(d) == 1
     # Only the zip step may have run before the missing credentials fail
     assert len(commands) == 1
-    assert commands[0][0] == "ditto"
+    assert commands[0][0] == "/usr/bin/ditto"
 
 
 @mark.order(6)
@@ -372,7 +372,7 @@ def test_build_macos_notarize_app_partial_apple_id(
         assert build_macos._notarize_app(d) == 1
     # Only the zip step may have run before the incomplete set fails
     assert len(commands) == 1
-    assert commands[0][0] == "ditto"
+    assert commands[0][0] == "/usr/bin/ditto"
 
 
 @mark.order(6)
@@ -713,7 +713,7 @@ def test_build_macos_sub(tmp_file: TmpFile) -> None:
     Checks that `_sub` rewrites the value in a file.
 
     A temporary text file is read before and after
-    `BuildMacos._sub("[...]", "'test'", path)`, and the contents must
+    `BuildMacos._sub("[...]", "test", path)`, and the contents must
     differ. The nested `contents` helper reads a file's text.
 
     :param tmp_file: Temporary file function
@@ -731,10 +731,9 @@ def test_build_macos_sub(tmp_file: TmpFile) -> None:
         """
         with open(p, "r") as f:
             c = f.read()
-            f.close()
         return c
     before = contents(path)
-    BuildMacos._sub("[(]", "'test'", path)
+    BuildMacos._sub("[(]", "test", path)
     after = contents(path)
     assert before != after
 
@@ -756,7 +755,7 @@ def test_build_macos_sub_stops_at_value_end(tmp_file: TmpFile) -> None:
     # Two assignments on a single line
     with open(path, "w", encoding="utf-8") as f:
         f.write("BUNDLE(exe, version=None, bundle_identifier=None)\n")
-    BuildMacos._sub("version=", "'1.2.3'", path)
+    BuildMacos._sub("version=", "1.2.3", path)
     with open(path, encoding="utf-8") as f:
         contents = f.read()
     # Only the version value may have been replaced
@@ -782,7 +781,9 @@ def test_build_macos_sub_skips_unchanged_file(tmp_file: TmpFile) -> None:
     # A spec whose version already equals the replacement value
     with open(path, "w", encoding="utf-8") as f:
         f.write("BUNDLE(exe, version='1.2.3')\n")
-    assert BuildMacos._sub("version=", "'1.2.3'", path) == 0
+    # The same raw value must produce the identical spec text, so the
+    # file is not rewritten
+    assert BuildMacos._sub("version=", "1.2.3", path) == 0
     with open(path, encoding="utf-8") as f:
         contents = f.read()
     # The contents must be exactly what was written

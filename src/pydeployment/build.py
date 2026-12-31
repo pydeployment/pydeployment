@@ -1,10 +1,11 @@
 from argparse import Namespace
 from collections.abc import Callable
 from importlib.resources import files
-from os import access, chmod, makedirs, W_OK
-from os.path import abspath, basename, exists, join
+from os import access, chmod, makedirs, W_OK, X_OK
+from os.path import abspath, basename, exists, isfile, islink, join
 from pathlib import Path
 from platform import machine
+from re import fullmatch
 from shutil import Error as ShutilError, move, rmtree
 from stat import S_IWUSR
 from venv import create
@@ -286,9 +287,10 @@ class Build:
 
         The keys inspected are `ICON`, `LICENSE`, `VENV`,
         `REQUIREMENTS`, `APPDATA`, `APPIMAGETOOL`, `ENTI`, `NSIS`,
-        `RUNTIME_FILE`, `ENTI`, `NSIS`, and `MAKENSIS`; the first one
-        that points to a missing path is logged and makes the method
-        return `1`. Returns `0` when all set paths exist.
+        and `MAKENSIS`; the first one that points to a missing path is
+        logged and makes the method return `1`. Returns `0` when all
+        set paths exist. Also validates the PyInstaller version string
+        and returns `1` if invalid.
 
         :return: Return code
         :rtype: int
@@ -297,12 +299,36 @@ class Build:
             "ICON", "LICENSE", "VENV", "REQUIREMENTS", "APPDATA",
             "APPIMAGETOOL", "RUNTIME_FILE", "ENTI", "NSIS", "MAKENSIS"
         )
+        executables = ("APPIMAGETOOL", "MAKENSIS")
         for key in keys:
-            if self.is_set(key):
-                path = getattr(self.config, key)
-                if not exists(path):
-                    self.logger.error(f"{path} not found")
-                    return 1
+            if not self.is_set(key):
+                continue
+            path = getattr(self.config, key)
+            if not exists(path):
+                self.logger.error(f"{path} not found")
+                return 1
+            if key in executables and (
+                    not isfile(path) or not access(path, X_OK)
+            ):
+                self.logger.error(f"{path} is not an executable file")
+                return 1
+        # Component: the AppImage runtime is appended by appimagetool
+        # rather than executed, so it only has to be a regular file
+        if self.is_set("RUNTIME_FILE") and not isfile(
+                self.config.RUNTIME_FILE
+        ):
+            self.logger.error(
+                f"{self.config.RUNTIME_FILE} is not a file"
+            )
+            return 1
+        # Validate the PyInstaller version string
+        if self.is_set("PYI_VERSION") and not fullmatch(
+                r"\d+(\.\d+)*", self.config.PYI_VERSION
+        ):
+            self.logger.error(
+                f"Invalid PyInstaller version: {self.config.PYI_VERSION}"
+            )
+            return 1
         return 0
 
     def _format_options(self) -> str:
@@ -348,19 +374,24 @@ class Build:
         """
         dirs = []
         for build_dir in ("build", "dist"):
-            if exists(build_dir):
+            if exists(build_dir) or islink(build_dir):
                 dirs.append(build_dir)
         build_dirs = ", ".join(dirs)
         self.logger.warning(
             f"Continuing will delete the directories: {build_dirs}"
         )
-        if not self.config.NO_CONFIRM and self.config.LOG != "ERROR":
-            response = input("Continue (Y/n)? ").upper()
+        if not self.config.NO_CONFIRM:
+            try:
+                response = input("Continue (Y/n)? ").upper()
+            except EOFError:
+                self.logger.error(
+                    "No confirmation available; pass --no-confirm to delete"
+                )
+                return 1
         else:
             response = "Y"
         if response == "Y":
-            self._clean()
-            return 0
+            return self._clean()
         else:
             return 1
 
@@ -419,13 +450,26 @@ class Build:
         """
         self.logger.debug("Deleting build artifacts")
         for build_dir in ("build", "dist"):
-            if not exists(build_dir):
+            # `exists` follows the link, so a broken symlink reports
+            # False; a symlink must still be refused rather than
+            # skipped silently
+            if not exists(build_dir) and not islink(build_dir):
                 continue
             self.logger.debug(f"Deleting {build_dir}")
+            # Refuse to walk or chmod through a symlinked build directory
+            if islink(build_dir):
+                self.logger.error(
+                    f"Refusing to delete symlinked directory: {build_dir}; "
+                    "remove the symlink manually"
+                )
+                return 1
             # Address potential access permission error on Windows
             for file in Path(build_dir).rglob("*"):
+                if file.is_symlink():
+                    continue
                 if not access(file, W_OK):
-                    chmod(file, S_IWUSR)
+                    # Preserve the existing bits, only add owner write
+                    chmod(file, file.stat().st_mode | S_IWUSR)
             rmtree(build_dir)
             self.logger.debug(f"Deleted {build_dir}")
         self.logger.debug("Build artifacts deleted")
@@ -512,11 +556,21 @@ class Build:
         self.logger.info(self._format_options())
         if self.config.LOG == "DEBUG" or self.config.LOG == "INFO":
             if not self.config.NO_CONFIRM:
-                response = input("Confirm build (Y/n)? ").upper()
+                # Closed stdin is a refusal here, matching the delete prompt
+                try:
+                    response = input("Confirm build (Y/n)? ").upper()
+                except EOFError:
+                    self.logger.error(
+                        "No confirmation available; pass --no-confirm to build"
+                    )
+                    return 1
                 if response != "Y":
                     return 1
         # Delete existing build directories
-        if exists("build") or exists("dist"):
+        if (
+            exists("build") or exists("dist") or
+            islink("build") or islink("dist")
+        ):
             result = self._confirm_delete_dirs()
             if result:
                 return result
@@ -534,7 +588,9 @@ class Build:
             return package
         # Delete build artifacts
         if not self.config.NO_CLEAN:
-            self._clean()
+            result = self._clean()
+            if result:
+                return result
         # Move application
         result = self._move_app(package)
         if result:

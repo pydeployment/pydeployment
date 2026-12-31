@@ -1,5 +1,5 @@
 from contextlib import nullcontext as does_not_raise
-from os import chmod
+from os import chmod, symlink
 from os.path import abspath, exists, basename, join
 from pathlib import Path
 from platform import machine, python_compiler
@@ -519,6 +519,10 @@ def test_build_validate_paths(
     :type key: str
     """
     _, p = tmp_file(path="tmp.txt")
+    # `_validate_paths` requires APPIMAGETOOL and MAKENSIS to be
+    # executable regular files, so give those keys an executable file
+    if key in ("APPIMAGETOOL", "MAKENSIS"):
+        chmod(p, 0o755)
     # Point the key under test at an existing path
     setattr(build.config, key, p)
     assert build._validate_paths() == 0
@@ -555,6 +559,38 @@ def test_build_validate_paths_missing(
     setattr(build.config, key, f"{d}/missing.txt")
     # Validation must fail for a non-existent configured file
     assert build._validate_paths() == 1
+
+
+@mark.order(4)
+@mark.parametrize(
+    "version,code",
+    (
+        ("1.2.3", 0),
+        ("bad;rm -rf", 1),
+        ("1.2.3.4", 0),
+        ("", 0),
+        (None, 0)
+    )
+)
+def test_build_validate_pyi_version(
+    build: Build,
+    version: str | None,
+    code: int
+) -> None:
+    """
+    Checks that `_validate_paths` accepts numeric PyInstaller versions
+    and rejects anything that could escape the pip requirement string.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param version: PyInstaller version under test
+    :type version: str | None
+    :param code: Expected return code
+    :type code: int
+    """
+    build.config.PYI_VERSION = version
+    # An empty or unset version falls back to the default and is valid
+    assert build._validate_paths() == code
 
 
 @mark.order(4)
@@ -768,11 +804,11 @@ def test_build_confirm_delete_dirs_eof(
     monkeypatch: MonkeyPatch
 ) -> None:
     """
-    Checks that `_confirm_delete_dirs` propagates `EOFError`.
+    Checks that `_confirm_delete_dirs` declines when stdin is closed.
 
-    With a closed stdin `input` raises `EOFError`, which the method
-    does not catch; the error must reach the caller instead of being
-    silently treated as a decline.
+    With a closed stdin `input` raises `EOFError`; the method treats
+    that as a decline, returns `1` and leaves the `build` directory in
+    place rather than deleting it without an answer.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -791,23 +827,24 @@ def test_build_confirm_delete_dirs_eof(
         m.setitem(build.config.__dict__, "NO_CONFIRM", False)
         # Prompting against closed stdin must fail loudly
         m.setattr("builtins.input", eof_input)
-        with raises(EOFError):
-            build._confirm_delete_dirs()
+        # A prompt that cannot be answered is a refusal, not a deletion
+        assert build._confirm_delete_dirs() == 1
+    # The directory must survive an unanswered prompt
+    assert exists("build")
 
 
 @mark.order(4)
-def test_build_confirm_delete_dirs_error_log_skips_prompt(
+def test_build_confirm_delete_dirs_error_log_prompts(
     build: Build,
     tmp_file: TmpFile,
     monkeypatch: MonkeyPatch
 ) -> None:
     """
-    Checks that `_confirm_delete_dirs` assumes deletion at `ERROR`
-    level.
+    Checks that `_confirm_delete_dirs` still prompts at `ERROR` level.
 
-    A `build` directory exists, the confirmation prompt is enabled but
-    `LOG` is set to `ERROR`; deletion must proceed without calling
-    `input`, the method must return `0` and the directory must be gone.
+    A `build` directory exists, the confirmation prompt is enabled and
+    `LOG` is set to `ERROR`; the log level must not bypass the prompt,
+    so an answer of `y` is required before the directory is deleted.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -818,17 +855,17 @@ def test_build_confirm_delete_dirs_error_log_skips_prompt(
     """
     # Create a build directory so the deletion branch is reached
     tmp_file(dir_="build")
-    # Prompting at this log level means the guard is missing
-    def fail_input(_: str) -> str:
-        # Any prompt is a failure
-        raise AssertionError("Deletion prompted at ERROR level")
+    # The prompt must be shown regardless of the log level
+    def yes_input(_: str) -> str:
+        # Confirm the deletion
+        return "y"
     with monkeypatch.context() as m:
-        # Enable prompting in case it is not skipped
+        # Enable the confirmation prompt
         m.setitem(build.config.__dict__, "NO_CONFIRM", False)
-        # Use the log level that skips the prompt
+        # Use the log level that used to skip the prompt
         m.setitem(build.config.__dict__, "LOG", "ERROR")
-        # Any prompt fails the test
-        m.setattr("builtins.input", fail_input)
+        # Answer the prompt with `y`
+        m.setattr("builtins.input", yes_input)
         assert build._confirm_delete_dirs() == 0
     assert not exists("build")
 
@@ -1210,6 +1247,41 @@ def test_build_clean_removes_readonly_file(
     chmod(p, 0o444)
     assert build._clean() == 0
     assert not exists("build")
+
+
+@mark.order(4)
+def test_build_clean_refuses_symlinked_build_dir(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_clean` refuses to delete through a symlinked `build`.
+
+    A real directory outside the build tree is linked to as `build`;
+    `_clean` must return `1`, leave the real directory intact and not
+    remove the symlink.
+    """
+    target = tmp_file(dir_="real", path="artifact.txt")[0]
+    symlink(target, "build")
+    assert build._clean() == 1
+    assert exists(target)
+    assert exists(join(target, "artifact.txt"))
+
+
+@mark.order(4)
+def test_build_clean_refuses_broken_symlink(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_clean` refuses a `build` entry that is a broken symlink.
+
+    `exists` follows the link and reports `False`, so the entry must be
+    caught through `islink` instead of being skipped.
+    """
+    target = tmp_file(dir_="gone")[0]
+    symlink(join(target, "missing"), "build")
+    assert build._clean() == 1
 
 
 @mark.order(4)
@@ -2110,12 +2182,12 @@ def test_build_run_confirmation_eof(
     monkeypatch: MonkeyPatch
 ) -> None:
     """
-    Checks that `run` propagates `EOFError` from the confirmation
-    prompt.
+    Checks that `run` declines when the build confirmation has no
+    stdin.
 
     With `NO_CONFIRM` cleared and `input` raising `EOFError`, as on
-    non-interactive stdin, `run` must let the error reach the caller
-    and must not start packaging.
+    non-interactive stdin, `run` must return `1` and must not start
+    packaging.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -2138,8 +2210,7 @@ def test_build_run_confirmation_eof(
         m.setattr("builtins.input", eof_input)
         # Guard against building anyway
         m.setattr(build, "make_app", fail)
-        with raises(EOFError):
-            build.run()
+        assert build.run() == 1
 
 
 @mark.order(4)

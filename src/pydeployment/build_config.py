@@ -82,6 +82,18 @@ class BuildConfig:
         # Remove `PYI_ARGS` if it exists; This option is not supported to
         # avoid needing to parse a string for arguments
         config.pop("PYI_ARGS", None)
+        # Executable paths and launcher keys from an implicit `.env` could
+        # point at arbitrary binaries; accept them only from an explicitly
+        # chosen ENV_FILE or from the command line
+        if not BuildConfig._is_set("ENV_FILE", dict(environ)):
+            unsafe = ("VENV", "APPIMAGETOOL", "MAKENSIS", "Exec", "TryExec")
+            for key in list(config):
+                parts = key.split("_", 1)
+                base = parts[1] if parts[0] in (
+                    "LINUX", "MACOS", "WINDOWS"
+                ) else key
+                if base in unsafe:
+                    config.pop(key)
         # Coerce target to a single-item list
         if (
             BuildConfig._is_set("TARGET", config) and
