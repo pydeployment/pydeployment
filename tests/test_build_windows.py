@@ -103,6 +103,27 @@ def test_build_windows_keeps_configured_paths(config: Namespace) -> None:
 
 @mark.order(7)
 @windows
+def test_build_windows_spec_mode_skips_icon(config: Namespace) -> None:
+    """
+    Checks that the bundled icon option is only added for script
+    targets.
+
+    With `MODE` set to `SPEC`, the target is a spec file that already
+    names its icon, so `BuildWindows` must leave `PYI_ARGS` unchanged
+    instead of appending the bundled icon.
+
+    :param config: Test configuration
+    :type config: argparse.Namespace
+    """
+    # A spec target must not receive the bundled icon option
+    config.MODE = "SPEC"
+    before = list(config.PYI_ARGS)
+    build = BuildWindows(config)
+    assert build.config.PYI_ARGS == before
+
+
+@mark.order(7)
+@windows
 def test_build_windows_make_app_from_appdir(
     build_windows: BuildWindows,
     tmp_file: TmpFile
@@ -361,6 +382,53 @@ def test_build_windows_make_app_from_appdir_no_installer(
         # Skip the real makensis run
         m.setattr("pydeployment.build.run_command", fake_run)
         assert build_windows._make_app_from_appdir(d) == 1
+
+
+@mark.order(7)
+@windows
+def test_build_windows_make_app_from_appdir_invalid_value(
+    build_windows: BuildWindows,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that a control character in a build value aborts packaging.
+
+    NSIS value files are written one per line, so an embedded newline
+    would inject an extra directive; with `DESCRIPTION` containing a
+    newline, `_make_app_from_appdir` must return `1`, must not run
+    `makensis` and must not write the offending info file.
+
+    :param build_windows: Instance of BuildWindows
+    :type build_windows: pydeployment.build.BuildWindows
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory receives the NSIS inputs
+    tmp_file(dir_="build")
+    # An app directory for the installer inputs
+    d, _ = tmp_file(dir_="test", path="test")
+    # Record whether makensis was reached
+    calls = []
+    def fake_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Record the run without executing makensis
+        calls.append(cmd)
+        return ""
+    with monkeypatch.context() as m:
+        # A newline in a value would start a new NSIS directive
+        m.setitem(build_windows.config.__dict__, "DESCRIPTION", "a\nb")
+        # Skip the real makensis run
+        m.setattr("pydeployment.build.run_command", fake_run)
+        assert build_windows._make_app_from_appdir(d) == 1
+    # The offending value must stop packaging before makensis runs
+    assert not calls
+    assert not exists(join("build", "DESCRIPTION"))
 
 
 @mark.order(7)
