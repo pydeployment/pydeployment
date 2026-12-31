@@ -4,6 +4,7 @@ from glob import glob
 from os import mkdir
 from os.path import exists, join
 from platform import system
+from shutil import rmtree
 from subprocess import CalledProcessError
 
 from pytest import mark, raises
@@ -106,6 +107,30 @@ def test_build_macos_archive_mode_args(config: Namespace) -> None:
     # The icon option must still be injected for a script target
     assert "-i" in args or "--icon" in args
     # The windowed option must be omitted in archive mode
+    assert not any(
+        flag in args for flag in ("-w", "--windowed", "--noconsole")
+    )
+
+
+@mark.order(6)
+@macos
+def test_build_macos_spec_mode_args(config: Namespace) -> None:
+    """
+    Checks that spec mode adds no PyInstaller options on macOS.
+
+    With `MODE` set to `SPEC`, a new `BuildMacos` must not add the
+    icon or windowed options, since the spec file already supplies
+    them.
+
+    :param config: Test configuration
+    :type config: argparse.Namespace
+    """
+    # Select spec mode and rebuild from the configuration
+    config.MODE = "SPEC"
+    build = BuildMacos(config)
+    args = build.config.PYI_ARGS
+    # No script-mode options may be injected for a spec target
+    assert "-i" not in args and "--icon" not in args
     assert not any(
         flag in args for flag in ("-w", "--windowed", "--noconsole")
     )
@@ -486,6 +511,123 @@ def test_build_macos_build_dmg_failure(
         m.setattr("pydeployment.build.run_command", fail_run)
         with raises(CalledProcessError):
             build_macos._build_dmg(d)
+
+
+@mark.order(6)
+@macos
+def test_build_macos_build_dmg_detach_already_unmounted(
+    build_macos: BuildMacos,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_build_dmg` stops retrying when the volume is already
+    detached.
+
+    `hdiutil detach` is made to raise `CalledProcessError` after the
+    mounted directory has disappeared, as when the volume was ejected
+    but the command still exited non-zero; the method must accept the
+    successful ejection, skip the force detach and still convert the
+    image.
+
+    :param build_macos: Instance of BuildMacos
+    :type build_macos: pydeployment.build_macos.BuildMacos
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The DMG is staged in the `build` directory
+    mkdir("build")
+    # An app directory and the directory standing in for the mount point
+    d, _ = tmp_file(dir_="test", path="test")
+    dmgdir = tmp_file(dir_="vol")[0]
+    # Record every command handed to the stub
+    commands = []
+    def fake_run(cmd: list[str], **kwargs: object) -> Iterator[str]:
+        # Stand in for hdiutil and SetFile without running them
+        commands.append(cmd)
+        if cmd[:2] == ["/usr/bin/hdiutil", "attach"]:
+            # Report the mount point after a tab, as hdiutil does
+            return iter([f"\t{dmgdir}\n"])
+        if cmd[:2] == ["/usr/bin/hdiutil", "detach"]:
+            # Simulate a volume that is already gone despite the error
+            rmtree(dmgdir, ignore_errors=True)
+            raise CalledProcessError(1, cmd)
+        return iter(())
+    # Record any back-off delay that is requested
+    delays = []
+    with monkeypatch.context() as m:
+        # Avoid real waiting when detaching
+        m.setattr("pydeployment.build_macos.sleep", delays.append)
+        # Skip the real hdiutil and SetFile runs
+        m.setattr("pydeployment.build.run_command", fake_run)
+        package = build_macos._build_dmg(d)
+    # The image must still be converted after the already-gone volume
+    assert package == f"{build_macos.package}.dmg"
+    detaches = [cmd for cmd in commands if "detach" in cmd]
+    # Only the plain detach may be attempted; no force detach or sleep
+    assert len(detaches) == 1
+    assert "-force" not in detaches[0]
+    assert not delays
+
+
+@mark.order(6)
+@macos
+def test_build_macos_build_dmg_detach_retries(
+    build_macos: BuildMacos,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_build_dmg` retries a busy detach and falls back to a
+    forced detach.
+
+    The three `hdiutil detach` calls raise `CalledProcessError` while
+    the mounted directory remains, so the method must wait with a
+    linear back-off, issue a `-force` detach on the last attempt, then
+    leave the loop and convert the image.
+
+    :param build_macos: Instance of BuildMacos
+    :type build_macos: pydeployment.build_macos.BuildMacos
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The DMG is staged in the `build` directory
+    mkdir("build")
+    # An app directory and the directory standing in for the mount point
+    d, _ = tmp_file(dir_="test", path="test")
+    dmgdir = tmp_file(dir_="vol")[0]
+    # Record every command handed to the stub
+    commands = []
+    def fake_run(cmd: list[str], **kwargs: object) -> Iterator[str]:
+        # Stand in for hdiutil and SetFile without running them
+        commands.append(cmd)
+        if cmd[:2] == ["/usr/bin/hdiutil", "attach"]:
+            # Report the mount point after a tab, as hdiutil does
+            return iter([f"\t{dmgdir}\n"])
+        if cmd[:2] == ["/usr/bin/hdiutil", "detach"] and "-force" not in cmd:
+            # Simulate a volume that stays busy for every normal try
+            raise CalledProcessError(1, cmd)
+        return iter(())
+    # Record the back-off delays that are requested
+    delays = []
+    with monkeypatch.context() as m:
+        # Avoid real waiting when detaching
+        m.setattr("pydeployment.build_macos.sleep", delays.append)
+        # Skip the real hdiutil and SetFile runs
+        m.setattr("pydeployment.build.run_command", fake_run)
+        package = build_macos._build_dmg(d)
+    # The image must be converted after the forced detach
+    assert package == f"{build_macos.package}.dmg"
+    detaches = [cmd for cmd in commands if "detach" in cmd]
+    # Three normal attempts plus one forced detach must have run
+    assert len(detaches) == 4
+    assert "-force" in detaches[-1]
+    # The back-off must be linear: 3 s, then 6 s
+    assert delays == [3, 6]
 
 
 @mark.order(6)
