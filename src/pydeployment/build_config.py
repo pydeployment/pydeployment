@@ -86,7 +86,11 @@ class BuildConfig:
         # point at arbitrary binaries; accept them only from an explicitly
         # chosen ENV_FILE or from the command line
         if not BuildConfig._is_set("ENV_FILE", dict(environ)):
-            unsafe = ("VENV", "APPIMAGETOOL", "MAKENSIS", "Exec", "TryExec")
+            unsafe = (
+                "VENV", "APPIMAGETOOL", "MAKENSIS", "NSIS", "ENTI",
+                "REQUIREMENTS", "Exec", "TryExec", "NO_CONFIRM", "ID",
+                "OUTDIR", "RUNTIME_FILE"
+            )
             for key in list(config):
                 parts = key.split("_", 1)
                 base = parts[1] if parts[0] in (

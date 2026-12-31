@@ -37,4 +37,3 @@ jobs:
           --cov-branch
           --cov-report=term-missing
           --cov-config=coverage-linux.rc
-          

@@ -493,6 +493,31 @@ def test_build_run_pyinstaller(
 
 
 @mark.order(4)
+def test_build_run_pyinstaller_rejects_dash_target(
+    build: Build,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run_pyinstaller` rejects a target beginning with `-`.
+
+    PyInstaller would parse such a token as an option rather than as a
+    script, so the method must return `1` without invoking the runner.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    def fail_run(cmd: list[str], **kwargs: object) -> object:
+        # Any run attempt means the invalid target was not rejected
+        raise AssertionError("run_command must not be called")
+    with monkeypatch.context() as m:
+        # Skip the real PyInstaller run
+        m.setattr("pydeployment.build.run_command", fail_run)
+        assert build.run_pyinstaller("-evil.py") == 1
+
+
+@mark.order(4)
 @mark.parametrize(
     "key",
     (
