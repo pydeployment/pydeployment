@@ -173,6 +173,7 @@ def test_build_linux_make_desktop_file_keeps_configured_keys(
     d, p = tmp_file(path="tmp")
     # Supply a desktop key that has a default in `_make_desktop_file`
     build_linux.config.Categories = "Development"
+    build_linux.config.Icon = "custom-icon"
     build_linux._make_desktop_file(d, p)
     path = join(d, "usr", "share", "applications")
     desktop_file = join(path, f"{build_linux.config.ID}.desktop")
@@ -181,6 +182,9 @@ def test_build_linux_make_desktop_file_keeps_configured_keys(
     # The configured value must be written and the default must not
     assert "Categories=Development\n" in contents
     assert "Categories=Utility\n" not in contents
+    # The configured icon must replace the derived default icon
+    assert "Icon=custom-icon\n" in contents
+    assert "Icon=default\n" not in contents
 
 
 @mark.order(5)
@@ -410,6 +414,41 @@ def test_build_linux_make_app_from_appdir_failure(
         m.setattr("pydeployment.build.run_command", fail_run)
         with raises(CalledProcessError):
             build_linux._make_app_from_appdir(d)
+
+
+@mark.order(5)
+@linux
+def test_build_linux_make_app_from_appdir_invalid_desktop_key(
+    build_linux: BuildLinux,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that an invalid desktop key aborts AppImage packaging.
+
+    A desktop value containing a newline would start a new key in the
+    `.desktop` entry, so `_make_desktop_file` must return `1`; when
+    `_make_app_from_appdir` receives that code it must stop before
+    copying the icon or running appimagetool and return the error code.
+
+    :param build_linux: Instance of BuildLinux
+    :type build_linux: pydeployment.build.BuildLinux
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    """
+    # An app directory whose executable matches its basename
+    d, _ = tmp_file(dir_="test", path="test")
+    # A desktop value containing a newline must be rejected
+    build_linux.config.Categories = "Utility\nExec=evil"
+    assert build_linux._make_app_from_appdir(d) == 1
+    # The invalid value must not have been written into the entry
+    desktop_file = join(
+        d, "usr", "share", "applications", f"{build_linux.config.ID}.desktop"
+    )
+    with open(desktop_file, encoding="utf-8") as f:
+        contents = f.read()
+    assert "Exec=evil" not in contents
+    # Packaging must stop before the icon link is created
+    assert not exists(join(d, ".DirIcon"))
 
 
 @mark.order(5)
