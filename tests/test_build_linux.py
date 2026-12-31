@@ -1,5 +1,6 @@
 from argparse import Namespace
 from collections.abc import Iterator
+from os import listdir
 from os.path import exists, join
 from platform import system
 from subprocess import CalledProcessError
@@ -185,6 +186,37 @@ def test_build_linux_make_desktop_file_keeps_configured_keys(
     # The configured icon must replace the derived default icon
     assert "Icon=custom-icon\n" in contents
     assert "Icon=default\n" not in contents
+
+
+@mark.order(5)
+@linux
+@mark.parametrize("bad_id", ("", ".", "..", "sub/app", "../escape"))
+def test_build_linux_make_desktop_file_invalid_id(
+    build_linux: BuildLinux,
+    tmp_file: TmpFile,
+    bad_id: str
+) -> None:
+    """
+    Checks that `_make_desktop_file` rejects an ID that is not a plain
+    file name.
+
+    `ID` names the desktop file, so an empty value, a directory
+    reference or a value containing a path separator must return `1`
+    and leave the applications directory empty.
+
+    :param build_linux: Instance of BuildLinux
+    :type build_linux: pydeployment.build.BuildLinux
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param bad_id: Invalid application ID
+    :type bad_id: str
+    """
+    d, p = tmp_file(path="tmp")
+    build_linux.config.ID = bad_id
+    assert build_linux._make_desktop_file(d, p) == 1
+    path = join(d, "usr", "share", "applications")
+    # No desktop file may be written for an invalid ID
+    assert listdir(path) == []
 
 
 @mark.order(5)
