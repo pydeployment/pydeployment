@@ -7,7 +7,7 @@ from shutil import Error as ShutilError
 from subprocess import CalledProcessError
 from sys import executable
 
-from pytest import mark, raises
+from pytest import mark, raises, skip
 from _pytest.logging import LogCaptureFixture
 from _pytest.raises import RaisesExc
 from _pytest.monkeypatch import MonkeyPatch
@@ -558,6 +558,71 @@ def test_build_validate_paths_missing(
     d, _ = tmp_file(dir_="paths", path="tmp.txt")
     setattr(build.config, key, f"{d}/missing.txt")
     # Validation must fail for a non-existent configured file
+    assert build._validate_paths() == 1
+
+
+@mark.order(4)
+@mark.parametrize("key", ("APPIMAGETOOL", "MAKENSIS"))
+@mark.parametrize("kind", ("file", "dir"))
+def test_build_validate_paths_executable_check(
+    build: Build,
+    tmp_file: TmpFile,
+    key: str,
+    kind: str
+) -> None:
+    """
+    Checks that `_validate_paths` rejects a configured executable that
+    is not a regular executable file.
+
+    `APPIMAGETOOL` and `MAKENSIS` are executed during packaging, so an
+    existing path that is either a plain non-executable file or a
+    directory must be reported as `1` instead of being accepted.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param key: Configuration key
+    :type key: str
+    :param kind: Kind of path placed at the key (`file` or `dir`)
+    :type kind: str
+    """
+    if kind == "file":
+        if python_compiler()[:3] == "MSC":
+            # Windows has no execute bits; `access(X_OK)` is always true
+            skip("POSIX execute bits are not enforced on Windows")
+        # An existing file without any execute bit must be rejected
+        _, p = tmp_file(path="tool")
+        chmod(p, 0o644)
+    else:
+        # A directory is not a regular file and must be rejected
+        p = tmp_file(dir_="tool")[0]
+    # Point the executable key at the non-executable path
+    setattr(build.config, key, p)
+    assert build._validate_paths() == 1
+
+
+@mark.order(4)
+def test_build_validate_paths_runtime_file_not_a_file(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_validate_paths` rejects a `RUNTIME_FILE` that is not
+    a regular file.
+
+    The AppImage runtime is appended rather than executed, so it is
+    only checked with `isfile`; pointing `RUNTIME_FILE` at a directory
+    must therefore fail with `1` rather than passing validation.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    """
+    # A directory exists but is not a regular file
+    d = tmp_file(dir_="runtime")[0]
+    build.config.RUNTIME_FILE = d
     assert build._validate_paths() == 1
 
 
@@ -1668,6 +1733,46 @@ def test_build_run_move_app_failure(
         assert build.run() == 1
         # `run` must hand packaging's returned path to `_move_app`
         assert received == [p]
+
+
+@mark.order(4)
+def test_build_run_clean_failure(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `run` returns the failure code from `_clean`.
+
+    Every earlier step is stubbed to succeed and packaging returns a
+    temporary path, but the final cleanup is stubbed to return `1`;
+    `run` must return `1` without moving the package.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A package path the stubbed packaging step can return
+    _, p = tmp_file(path="tmp.txt")
+    # Record whether the package was moved
+    calls = []
+    with monkeypatch.context() as m:
+        # Stub the steps before cleanup
+        m.setattr(build, "_validate_paths", lambda: 0)
+        m.setattr(build, "_set_up_venv", lambda: 0)
+        m.setattr(build, "make_app", lambda: p)
+        # Fail the final cleanup
+        m.setattr(build, "_clean", lambda: 1)
+        # Record a move in case the failure is swallowed
+        m.setattr(
+            build, "_move_app", lambda package: calls.append(package) or 0
+        )
+        assert build.run() == 1
+    # A failed cleanup must stop before the package is moved
+    assert not calls
 
 
 @mark.order(4)

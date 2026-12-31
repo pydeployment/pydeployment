@@ -119,6 +119,50 @@ def test_build_config_get_config_from_env_default_path(
 
 
 @mark.order(3)
+def test_build_config_implicit_env_drops_unsafe_keys(
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_get_config_from_env` drops executable paths from an
+    implicit `.env`.
+
+    When `ENV_FILE` is unset, the `.env` in the working directory is
+    not trusted to point at arbitrary binaries. So `VENV` and keys
+    whose platform-stripped name is one of the unsafe keys (`Exec`,
+    `TryExec`, `APPIMAGETOOL`, `MAKENSIS`) must be removed, while
+    unrelated values must be kept.
+
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Write an implicit `.env` containing unsafe and safe keys
+    d = tmp_file(dir_="env")[0]
+    with open(f"{d}/.env", "w", encoding="utf-8") as f:
+        f.write(
+            "FILENAME=envname\n"
+            "VENV=evil-venv\n"
+            "LINUX_MAKENSIS=evil-makensis\n"
+            "Exec=evil-exec\n"
+            "TryExec=evil-try\n"
+            "LINUX_NAME=App\n"
+        )
+    with monkeypatch.context() as m:
+        # Use the implicit `.env` in a temporary working directory
+        m.delenv("ENV_FILE", raising=False)
+        m.chdir(d)
+        config = BuildConfig._get_config_from_env()
+    # Unsafe executable paths must be dropped
+    for key in ("VENV", "LINUX_MAKENSIS", "Exec", "TryExec"):
+        assert key not in config
+    # Safe values must be preserved
+    assert config["FILENAME"] == "envname"
+    assert config["LINUX_NAME"] == "App"
+
+
+@mark.order(3)
 def test_build_config_get_config_cli_overrides_env(
     build_config: BuildConfig,
     monkeypatch: MonkeyPatch
