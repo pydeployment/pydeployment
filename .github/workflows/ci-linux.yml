@@ -30,6 +30,11 @@ jobs:
           sudo apt install desktop-file-utils
           python3 -m pip install --upgrade pip
           python3 -m pip install -e '.[test]'
-      - name: Run tests
-        run: |
-          pytest tests/
+      - name: Run tests with coverage
+        run: >
+          pytest
+          --cov=pydeployment
+          --cov-branch
+          --cov-report=term-missing
+          --cov-config=coverage-linux.rc
+          

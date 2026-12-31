@@ -1,0 +1,9 @@
+[run]
+omit =
+    src/pydeployment/build_macos.py
+    src/pydeployment/build_windows.py
+
+[report]
+exclude_also =
+    if __name__ == .__main__.:
+    \s*pass$

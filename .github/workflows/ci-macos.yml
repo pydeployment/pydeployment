@@ -52,6 +52,10 @@ jobs:
       #     # Store info in environment file
       #     echo 'CERT="'$MACOS_CERTIFICATE_NAME'"' > .env
       #     echo 'KEYC=notarytool-profile' >> .env
-      - name: Run tests
-        run: |
-          pytest tests/
+      - name: Run tests with coverage
+        run: >
+          pytest
+          --cov=pydeployment
+          --cov-branch
+          --cov-report=term-missing
+          --cov-config=coverage-macos.rc
