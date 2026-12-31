@@ -185,7 +185,7 @@ def test_build_macos_notarize_app_without_credentials(
         assert build_macos._notarize_app(d) == 1
     # Only the zip step may have run before the missing credentials fail
     assert len(commands) == 1
-    assert commands[0][0] == "ditto"
+    assert commands[0][0] == "/usr/bin/ditto"
 
 
 @mark.order(6)
@@ -372,7 +372,7 @@ def test_build_macos_notarize_app_partial_apple_id(
         assert build_macos._notarize_app(d) == 1
     # Only the zip step may have run before the incomplete set fails
     assert len(commands) == 1
-    assert commands[0][0] == "ditto"
+    assert commands[0][0] == "/usr/bin/ditto"
 
 
 @mark.order(6)
@@ -731,7 +731,6 @@ def test_build_macos_sub(tmp_file: TmpFile) -> None:
         """
         with open(p, "r") as f:
             c = f.read()
-            f.close()
         return c
     before = contents(path)
     BuildMacos._sub("[(]", "'test'", path)

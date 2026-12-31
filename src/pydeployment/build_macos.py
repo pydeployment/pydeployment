@@ -2,7 +2,7 @@ from argparse import Namespace
 from glob import glob
 from os import sep, symlink
 from os.path import basename, dirname, join
-from re import sub
+from re import Match, sub
 from shutil import copy, make_archive, move
 
 from .build import Build
@@ -74,14 +74,17 @@ class BuildMacos(Build):
         self.logger.info(f"Notarizing: {basename(appdir)}")
         zip_ = f"{self.package}.zip"
         self.run_command(
-            ["ditto", "-ck", "--sequesterRsrc", "--keepParent", appdir, zip_],
+            [
+                "/usr/bin/ditto", "-ck", "--sequesterRsrc", "--keepParent",
+                appdir, zip_
+            ],
             None
         )
         if self.is_set("KEYC"):
             self.logger.info("Using keychain profile: ***")
             self.run_command(
                 [
-                    "xcrun", "notarytool", "submit", zip_,
+                    "/usr/bin/xcrun", "notarytool", "submit", zip_,
                     "--keychain-profile", self.config.KEYC, "--wait"
                 ],
                 self.logger.info
@@ -92,7 +95,7 @@ class BuildMacos(Build):
             self.logger.info("Using Apple ID: ***")
             self.run_command(
                 [
-                    "xcrun", "notarytool", "submit", zip_,
+                    "/usr/bin/xcrun", "notarytool", "submit", zip_,
                     "--apple-id", self.config.APID,
                     "--team-id", self.config.TMID,
                     "--password", self.config.PASS,
@@ -103,7 +106,7 @@ class BuildMacos(Build):
         else:
             return 1
         self.run_command(
-            ["xcrun", "stapler", "staple", appdir],
+            ["/usr/bin/xcrun", "stapler", "staple", appdir],
             self.logger.info
         )
         self.logger.debug(f"Notarized: {basename(appdir)}")
@@ -130,14 +133,15 @@ class BuildMacos(Build):
         dmg = join("build", "build.dmg")
         self.run_command(
             [
-                "hdiutil", "create", "-size", f"{Build.calc_dir_size(appdir)}k",
-                "-fs", "HFS+", "-volname", self.config.APPNAME, "-o", dmg
+                "/usr/bin/hdiutil", "create", "-size",
+                f"{Build.calc_dir_size(appdir)}k", "-fs", "HFS+", "-volname",
+                self.config.APPNAME, "-o", dmg
             ],
             self.logger.info
         )
         # Get the name of the DMG directory
         output = self.run_command(
-            ["hdiutil", "attach", dmg],
+            ["/usr/bin/hdiutil", "attach", dmg],
             self.logger.info
         )
         dmgdir = output.split("\t")[-1]
@@ -154,14 +158,19 @@ class BuildMacos(Build):
         self.logger.debug(f"Setting icon: {basename(self.config.ICON)}")
         volumeicon = join(dmgdir, ".VolumeIcon.icns")
         copy(self.config.ICON, volumeicon)
-        self.run_command(["SetFile", "-c", "icnC", volumeicon], None)
-        self.run_command(["SetFile", "-a", "C", dmgdir], None)
+        self.run_command(["/usr/bin/SetFile", "-c", "icnC", volumeicon], None)
+        self.run_command(["/usr/bin/SetFile", "-a", "C", dmgdir], None)
         self.logger.debug(f"Set icon: {basename(self.config.ICON)}")
         # Detach DMG directory
-        self.run_command(["hdiutil", "detach", dmgdir], self.logger.info)
+        self.run_command(
+            ["/usr/bin/hdiutil", "detach", dmgdir], self.logger.info
+        )
         # Convert DMG file to immutable DMG
         self.run_command(
-            ["hdiutil", "convert", dmg, "-format", "UDZO", "-o", package],
+            [
+                "/usr/bin/hdiutil", "convert", dmg, "-format", "UDZO", "-o",
+                package
+            ],
             self.logger.info
         )
         self.logger.debug(f"Built DMG: {package}")
@@ -216,14 +225,20 @@ class BuildMacos(Build):
         :return: Return code
         :rtype: int
         """
-        contents = open(path, "r").read()
-        # Matches string between `pattern` at the beginning and anything
-        # but a comma or close parenthesis at the end
+        with open(path, "r", encoding="utf-8") as file:
+            contents = file.read()
+        # Matches string between `pattern` at the beginning and
+        # anything but a comma or close parenthesis at the end
         expr = f"(?<={pattern})[^,)]*"
-        if contents != sub(expr, repl, contents):
-            with open(path, "w") as file:
-                file.write(sub(expr, repl, contents))
-                file.close()
+        # `repr` produces a correctly escaped Python literal, so a
+        # quote or backslash in a certificate name, path or ID cannot
+        # break out of the string or terminate the statement
+        def _quote(_match: Match[str]) -> str:
+            return repr(repl)
+        updated = sub(expr, _quote, contents)
+        if contents != updated:
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(updated)
         return 0
 
     def make_app(self) -> str | int:
@@ -249,16 +264,16 @@ class BuildMacos(Build):
                 f"{basename_spec}~.spec"
             )
             copy(self.config.TARGET, build_spec)
-            BuildMacos._sub("version=", f"'{self.config.VERSION}'", build_spec)
+            BuildMacos._sub("version=", self.config.VERSION, build_spec)
             if self.is_set("CERT"):
                 BuildMacos._sub(
-                    "codesign_identity=", f"'{self.config.CERT}'", build_spec
+                    "codesign_identity=", self.config.CERT, build_spec
                 )
             BuildMacos._sub(
-                "entitlements_file=", f"'{self.config.ENTI}'", build_spec
+                "entitlements_file=", self.config.ENTI, build_spec
             )
             BuildMacos._sub(
-                "bundle_identifier=", f"'{self.config.ID}'", build_spec
+                "bundle_identifier=", self.config.ID, build_spec
             )
             self.run_pyinstaller(build_spec)
             move(build_spec, "build")
