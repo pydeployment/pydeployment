@@ -107,9 +107,12 @@ class BuildWindows(Build):
             "ARCH": self.arch
         }
         for k, v in nsis_params.items():
-            with open(join("build", k), "w") as file:
+            if any(c in str(v) for c in ("\r", "\n", "\0")):
+                # Reject control characters in NSIS value files
+                self.logger.error(f"Invalid character in build value: {k}")
+                return 1
+            with open(join("build", k), "w", encoding="utf-8") as file:
                 file.write(str(v))
-                file.close()
         self.logger.debug(f"Created build info files")
         self.logger.info("Running makensis")
         self.run_command([self.config.MAKENSIS, nsis], self.logger.info)

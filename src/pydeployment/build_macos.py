@@ -1,9 +1,11 @@
 from argparse import Namespace
 from glob import glob
 from os import sep, symlink
-from os.path import basename, dirname, join
-from re import sub
+from os.path import basename, dirname, exists, join
+from re import Match, sub
 from shutil import copy, make_archive, move
+from subprocess import CalledProcessError
+from time import sleep
 
 from .build import Build
 
@@ -12,11 +14,12 @@ class BuildMacos(Build):
     """
     macOS implementation of `Build`.
 
-    PyInstaller produces a `.app` bundle (optionally from a copy of the
-    spec file patched with the version, signing identity, entitlements
-    file and bundle identifier), the bundle is notarized when signing
-    credentials are configured, and it is wrapped in a compressed
-    `.dmg`. In `ARCHIVE` mode a `.tar.xz` archive is produced instead.
+    PyInstaller produces an `.app` bundle (optionally from a copy of
+    the spec file patched with the version, signing identity,
+    entitlements file and bundle identifier). The bundle is notarized
+    when signing credentials are configured, and it is wrapped in a
+    compressed `.dmg`. In `ARCHIVE` mode a `.tar.xz` archive is
+    produced instead.
 
     :param config: Configuration
     :type config: argparse.Namespace
@@ -74,14 +77,17 @@ class BuildMacos(Build):
         self.logger.info(f"Notarizing: {basename(appdir)}")
         zip_ = f"{self.package}.zip"
         self.run_command(
-            ["ditto", "-ck", "--sequesterRsrc", "--keepParent", appdir, zip_],
+            [
+                "/usr/bin/ditto", "-ck", "--sequesterRsrc", "--keepParent",
+                appdir, zip_
+            ],
             None
         )
         if self.is_set("KEYC"):
             self.logger.info("Using keychain profile: ***")
             self.run_command(
                 [
-                    "xcrun", "notarytool", "submit", zip_,
+                    "/usr/bin/xcrun", "notarytool", "submit", zip_,
                     "--keychain-profile", self.config.KEYC, "--wait"
                 ],
                 self.logger.info
@@ -92,7 +98,7 @@ class BuildMacos(Build):
             self.logger.info("Using Apple ID: ***")
             self.run_command(
                 [
-                    "xcrun", "notarytool", "submit", zip_,
+                    "/usr/bin/xcrun", "notarytool", "submit", zip_,
                     "--apple-id", self.config.APID,
                     "--team-id", self.config.TMID,
                     "--password", self.config.PASS,
@@ -103,7 +109,7 @@ class BuildMacos(Build):
         else:
             return 1
         self.run_command(
-            ["xcrun", "stapler", "staple", appdir],
+            ["/usr/bin/xcrun", "stapler", "staple", appdir],
             self.logger.info
         )
         self.logger.debug(f"Notarized: {basename(appdir)}")
@@ -114,9 +120,9 @@ class BuildMacos(Build):
         Creates the compressed disk image for an app bundle.
 
         `hdiutil` creates and attaches a disk image sized from
-        `calc_dir_size`, the bundle is moved in, the usual symbolic
-        link to `/Applications` is added, and the image is detached and
-        converted to compressed read-only (`UDZO`) form as
+        `calc_dir_size`. Then, the bundle is moved in, the usual
+        symbolic link to `/Applications` is added, and the image is
+        detached and converted to compressed read-only (`UDZO`) form as
         `<package>.dmg`.
 
         :param appdir: Path to app bundle
@@ -130,14 +136,18 @@ class BuildMacos(Build):
         dmg = join("build", "build.dmg")
         self.run_command(
             [
-                "hdiutil", "create", "-size", f"{Build.calc_dir_size(appdir)}k",
-                "-fs", "HFS+", "-volname", self.config.APPNAME, "-o", dmg
+                "/usr/bin/hdiutil", "create", "-size",
+                f"{Build.calc_dir_size(appdir)}k", "-fs", "HFS+", "-volname",
+                self.config.APPNAME, "-o", dmg
             ],
             self.logger.info
         )
         # Get the name of the DMG directory
         output = self.run_command(
-            ["hdiutil", "attach", dmg],
+            # `-nobrowse` keeps Finder from opening the volume, which
+            # is the main source of the transient "Resource busy" claim
+            # that occasionally occurs on macOS
+            ["/usr/bin/hdiutil", "attach", "-nobrowse", dmg],
             self.logger.info
         )
         dmgdir = output.split("\t")[-1]
@@ -154,14 +164,47 @@ class BuildMacos(Build):
         self.logger.debug(f"Setting icon: {basename(self.config.ICON)}")
         volumeicon = join(dmgdir, ".VolumeIcon.icns")
         copy(self.config.ICON, volumeicon)
-        self.run_command(["SetFile", "-c", "icnC", volumeicon], None)
-        self.run_command(["SetFile", "-a", "C", dmgdir], None)
+        self.run_command(["/usr/bin/SetFile", "-c", "icnC", volumeicon], None)
+        self.run_command(["/usr/bin/SetFile", "-a", "C", dmgdir], None)
         self.logger.debug(f"Set icon: {basename(self.config.ICON)}")
         # Detach DMG directory
-        self.run_command(["hdiutil", "detach", dmgdir], self.logger.info)
+        # A freshly populated image can be claimed briefly by Spotlight
+        # or Finder, so `hdiutil detach` intermittently exits 16
+        # ("Resource busy"); worse, `hdiutil` can exit non-zero even
+        # after a successful ejection. Retry on a real busy state, but
+        # only after confirming the volume is still mounted, and force
+        # the detach as a last resort.
+        for attempt in range(3):
+            try:
+                self.run_command(
+                    ["/usr/bin/hdiutil", "detach", dmgdir],
+                    self.logger.info
+                )
+            except CalledProcessError:
+                if not exists(dmgdir):
+                    self.logger.debug(
+                        f"Volume already detached: {dmgdir}"
+                    )
+                    break
+                if attempt == 2:
+                    self.run_command(
+                        ["/usr/bin/hdiutil", "detach", "-force", dmgdir],
+                        self.logger.info
+                    )
+                else:
+                    self.logger.debug(
+                        f"Volume busy, retrying detach: {dmgdir}"
+                    )
+                    # Back off linearly: 3 s, then 6 s, so a slow
+                    # Spotlight index gets more time without slowing
+                    # the common early-clear case
+                    sleep(3 * (attempt + 1))
         # Convert DMG file to immutable DMG
         self.run_command(
-            ["hdiutil", "convert", dmg, "-format", "UDZO", "-o", package],
+            [
+                "/usr/bin/hdiutil", "convert", dmg, "-format", "UDZO", "-o",
+                package
+            ],
             self.logger.info
         )
         self.logger.debug(f"Built DMG: {package}")
@@ -216,14 +259,20 @@ class BuildMacos(Build):
         :return: Return code
         :rtype: int
         """
-        contents = open(path, "r").read()
-        # Matches string between `pattern` at the beginning and anything
-        # but a comma or close parenthesis at the end
+        with open(path, "r", encoding="utf-8") as file:
+            contents = file.read()
+        # Matches string between `pattern` at the beginning and
+        # anything but a comma or close parenthesis at the end
         expr = f"(?<={pattern})[^,)]*"
-        if contents != sub(expr, repl, contents):
-            with open(path, "w") as file:
-                file.write(sub(expr, repl, contents))
-                file.close()
+        # `repr` produces a correctly escaped Python literal, so a
+        # quote or backslash in a certificate name, path or ID cannot
+        # break out of the string or terminate the statement
+        def _quote(_match: Match[str]) -> str:
+            return repr(repl)
+        updated = sub(expr, _quote, contents)
+        if contents != updated:
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(updated)
         return 0
 
     def make_app(self) -> str | int:
@@ -249,16 +298,16 @@ class BuildMacos(Build):
                 f"{basename_spec}~.spec"
             )
             copy(self.config.TARGET, build_spec)
-            BuildMacos._sub("version=", f"'{self.config.VERSION}'", build_spec)
+            BuildMacos._sub("version=", self.config.VERSION, build_spec)
             if self.is_set("CERT"):
                 BuildMacos._sub(
-                    "codesign_identity=", f"'{self.config.CERT}'", build_spec
+                    "codesign_identity=", self.config.CERT, build_spec
                 )
             BuildMacos._sub(
-                "entitlements_file=", f"'{self.config.ENTI}'", build_spec
+                "entitlements_file=", self.config.ENTI, build_spec
             )
             BuildMacos._sub(
-                "bundle_identifier=", f"'{self.config.ID}'", build_spec
+                "bundle_identifier=", self.config.ID, build_spec
             )
             self.run_pyinstaller(build_spec)
             move(build_spec, "build")

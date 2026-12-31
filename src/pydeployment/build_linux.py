@@ -120,13 +120,19 @@ class BuildLinux(Build):
             self.config.Icon = basename(splitext(self.config.ICON)[0])
         # Special case for version
         setattr(self.config, "X-AppImage-Version", self.config.VERSION)
-        with open(path, "w") as desktop:
+        with open(path, "w", encoding="utf-8") as desktop:
             desktop.write("[Desktop Entry]\n")
             for key in KEYS:
                 if self.is_set(key):
                     val = getattr(self.config, key)
+                    # A newline would start a new key, e.g. an `Exec=`
+                    # line
+                    if any(c in str(val) for c in ("\r", "\n", "\0")):
+                        self.logger.error(
+                            f"Invalid character in desktop key: {key}"
+                        )
+                        return 1
                     desktop.write(f"{key}={val}\n")
-            desktop.close()
         self.logger.debug(f"Created desktop file: {basename(path)}")
         self.logger.debug("Creating symbolic link to desktop file")
         symlink(relpath(path, appdir), join(appdir, basename(path)))
@@ -155,7 +161,7 @@ class BuildLinux(Build):
         self.logger.debug(f"Copied {self.config.APPDATA} to {datadir}")
         return 0
 
-    def _make_app_from_appdir(self, appdir: str) -> str:
+    def _make_app_from_appdir(self, appdir: str) -> str | int:
         """
         Turns a PyInstaller application directory into an AppImage.
 
@@ -163,12 +169,13 @@ class BuildLinux(Build):
         file is created and the icon copied, and the configured
         appimagetool is run with `APPIMAGE_EXTRACT_AND_RUN=1`,
         `APPIMAGETOOL_APP_NAME` and `ARCH` set in its environment,
-        producing `<package>.AppImage`.
+        producing `<package>.AppImage`. In the event of an error in
+        making the desktop file, returns an error code.
 
         :param appdir: Path to app directory
         :type appdir: str
-        :return: Package filename
-        :rtype: str
+        :return: Package filename or return code
+        :rtype: str | int
         """
         self.logger.info(f"Packaging app: {basename(appdir)}")
         # Rename executable to AppRun
@@ -177,7 +184,9 @@ class BuildLinux(Build):
         move(join(appdir, apprun), join(appdir, "AppRun"))
         self.logger.debug("Renamed executable to AppRun")
         # Create desktop file
-        self._make_desktop_file(appdir, apprun)
+        result = self._make_desktop_file(appdir, apprun)
+        if result:
+            return result
         # Copy icon file to app directory
         self.logger.debug(f"Copying icon file to {basename(appdir)}")
         copy(self.config.ICON, appdir)
