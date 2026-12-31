@@ -186,26 +186,41 @@ def test_run_command_failure_redacts_cmd(run_cmd: Callable) -> None:
 
 
 @mark.order(0)
-def test_pyexe_on_msvc_python(monkeypatch: MonkeyPatch) -> None:
+@mark.parametrize(
+    "compiler,expected_path",
+    (
+        ("MSC v.1938", join("Scripts", "python")),
+        ("GCC 13.2.0", join("bin", "python3"))
+    )
+)
+def test_pyexe_compiler_layout(
+    monkeypatch: MonkeyPatch,
+    compiler: str,
+    expected_path: str
+) -> None:
     """
-    Checks that `PYEXE` uses the `Scripts` layout on MSVC Python.
+    Checks that `PYEXE` follows the interpreter layout of the compiler.
 
     The interpreter path inside a virtual environment differs between
     MSVC Python (`Scripts/python`) and other builds (`bin/python3`).
-    `platform.python_compiler` is patched to report an MSVC compiler
-    and the package is reloaded so the platform-dependent branch is
+    `platform.python_compiler` is patched to report each compiler in
+    turn and the package is reloaded so the platform-dependent branch is
     exercised regardless of the host platform; the package is reloaded
     again afterward so the real value is restored for later tests.
 
     :param monkeypatch: Monkeypatch fixture
     :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param compiler: Compiler string reported by `platform`
+    :type compiler: str
+    :param expected_path: Expected interpreter path inside a venv
+    :type expected_path: str
     """
     with monkeypatch.context() as m:
-        # Pretend the interpreter was built with MSVC
-        m.setattr("platform.python_compiler", lambda: "MSC v.1938")
+        # Pretend the interpreter was built with the given compiler
+        m.setattr("platform.python_compiler", lambda: compiler)
         # Reloading re-executes the platform check at import time
         module = reload(pydeployment)
-        assert module.PYEXE == join("Scripts", "python")
+        assert module.PYEXE == expected_path
     # Restore the platform-dependent value for the rest of the tests
     reload(pydeployment)
     # The restored value must match the real host compiler

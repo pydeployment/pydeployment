@@ -1350,6 +1350,36 @@ def test_build_clean_refuses_broken_symlink(
 
 
 @mark.order(4)
+def test_build_clean_skips_symlink_inside_build(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_clean` does not follow or chmod a symlink inside
+    `build`.
+
+    A file outside the build tree is linked from inside `build`; the
+    link must be skipped by the permission fixup, the `build` directory
+    must be removed with `rmtree` and the target file must survive
+    untouched.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    """
+    # A file outside the build tree that the symlink points at
+    _, target = tmp_file(dir_="real", path="artifact.txt")
+    # A build directory holding a link to that file
+    d, _ = tmp_file(dir_="build", path="artifact.txt")
+    symlink(target, join(d, "link.txt"))
+    assert build._clean() == 0
+    # The directory and the link must be gone, the target must survive
+    assert not exists("build")
+    assert exists(target)
+
+
+@mark.order(4)
 def test_build_move_app(build: Build, tmp_file: TmpFile) -> None:
     """
     Checks that `_move_app` moves a package into the output directory.
