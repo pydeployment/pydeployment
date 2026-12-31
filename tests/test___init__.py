@@ -1,14 +1,18 @@
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext as does_not_raise
+from importlib import reload
 from os import environ
+from os.path import join
 from pathlib import Path
 from platform import python_compiler
 from subprocess import CalledProcessError
 from sys import executable
 
 from pytest import mark, raises
+from _pytest.monkeypatch import MonkeyPatch
 from _pytest.raises import RaisesExc
 
+import pydeployment
 
 @mark.order(0)
 @mark.parametrize(
@@ -179,3 +183,35 @@ def test_run_command_failure_redacts_cmd(run_cmd: Callable) -> None:
     assert "--password" in e.value.cmd
     assert "secret" not in e.value.cmd
     assert e.value.cmd[-1] != "secret"
+
+
+@mark.order(0)
+def test_pyexe_on_msvc_python(monkeypatch: MonkeyPatch) -> None:
+    """
+    Checks that `PYEXE` uses the `Scripts` layout on MSVC Python.
+
+    The interpreter path inside a virtual environment differs between
+    MSVC Python (`Scripts/python`) and other builds (`bin/python3`).
+    `platform.python_compiler` is patched to report an MSVC compiler
+    and the package is reloaded so the platform-dependent branch is
+    exercised regardless of the host platform; the package is reloaded
+    again afterward so the real value is restored for later tests.
+
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    with monkeypatch.context() as m:
+        # Pretend the interpreter was built with MSVC
+        m.setattr("platform.python_compiler", lambda: "MSC v.1938")
+        # Reloading re-executes the platform check at import time
+        module = reload(pydeployment)
+        assert module.PYEXE == join("Scripts", "python")
+    # Restore the platform-dependent value for the rest of the tests
+    reload(pydeployment)
+    # The restored value must match the real host compiler
+    expected = (
+        join("Scripts", "python")
+        if python_compiler()[:3] == "MSC"
+        else join("bin", "python3")
+    )
+    assert pydeployment.PYEXE == expected
