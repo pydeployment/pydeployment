@@ -44,7 +44,7 @@ class BuildConfig:
     def _is_set(key: str, dict_: dict) -> bool:
         """
         Check if a key `key` in the dictionary `dict_` exists and is
-        not empty
+        not empty.
 
         :param key: Key to check
         :type key: str
@@ -69,8 +69,14 @@ class BuildConfig:
         `TARGET` value is wrapped in a one-element list so the rest of
         the configuration code can always treat targets as a sequence.
 
-        :return: Variables from environment file, or an empty
-            dictionary when the file does not exist
+        When `ENV_FILE` is unset, keys naming executables or paths are
+        also dropped from the implicit `.env` and a warning is logged
+        for each, so an untrusted file cannot point at arbitrary
+        binaries.
+
+        :return: Filtered variables from the environment file; an empty
+            dictionary when the file is missing, empty, or fully
+            filtered
         :rtype: dict
         """
         if BuildConfig._is_set("ENV_FILE", dict(environ)):
@@ -145,9 +151,8 @@ class BuildConfig:
         Verifies that the configuration names a target and that every
         target listed in `TARGET` exists on disk.
 
-        An `ArgumentError` is raised for a missing target value or for
-        a file that does not exist, the error is logged through the
-        package logger and `1` is returned. Returns `0` when all
+        A missing target or a missing file is logged through the package
+        logger and makes the method return `1`. It returns `0` when all
         targets are usable.
 
         :param config: Configuration dictionary
@@ -202,7 +207,7 @@ class BuildConfig:
         name.
 
         `MODE` is set to `SPEC` for a `.spec` target and to `PY`
-        otherwise, `FILENAME` is taken from the target basename, and
+        otherwise. `FILENAME` falls back to the target basename, and
         `ID` (`id.not.found.<filename>`) and `OUTDIR` (`dist`) are
         supplied only when they are missing or empty. `APPNAME` falls
         back to `FILENAME` and `PUBLISHER` to `AUTHOR`. `config` is
@@ -244,10 +249,10 @@ class BuildConfig:
 
         The environment-file values are merged with the command-line
         values, with a command-line value winning whenever it is
-        non-empty. Unless `skip_validation` is true the targets are
-        validated, then `_handle_target` splits the target from the
-        PyInstaller arguments and `_handle_defaults` applies the
-        derived defaults.
+        non-empty. Unless `skip_validation` is true, the targets are
+        validated. `_handle_target` then splits the target from the
+        PyInstaller arguments, and `_handle_defaults` applies the
+        derived defaults; both run regardless of `skip_validation`.
 
         :param skip_validation: Skip file validation
         :type skip_validation: bool

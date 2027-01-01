@@ -75,7 +75,7 @@ def arg_parser() -> ArgParser:
     """
     Provides an `ArgParser` with the arguments for every platform.
 
-    The parser is created with `system=None`, so the Linux, macOS and
+    The parser is created with `system=None`, so the Linux, macOS, and
     Windows option groups are all registered and one parametrized test
     can cover every flag.
 
@@ -143,8 +143,8 @@ def config(
     A temporary directory containing `app.py` is created, the
     configuration is loaded with validation skipped, and the attributes
     the build classes read (`LOG`, `NO_CONFIRM`, `FILENAME`, `APPNAME`,
-    `ID`, `OUTDIR` and `TARGET`) are then overridden with deterministic
-    test values.
+    `ID`, `OUTDIR`, and `TARGET`) are then overridden with
+    deterministic test values.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
@@ -181,7 +181,7 @@ def py() -> str:
     environment root.
 
     Tests that create an environment use it to locate the interpreter
-    without hard-coding `bin/python` or `Scripts/python.exe`.
+    without hard-coding `bin/python` or `Scripts/python`.
 
     :return: Relative path to python executable
     :rtype: str
@@ -212,7 +212,7 @@ def build_linux(config: Namespace) -> BuildLinux:
     Provides a `BuildLinux` instance constructed from the test
     configuration.
 
-    The bundled Linux defaults (icon, appimagetool and runtime) are
+    The bundled Linux defaults (icon, appimagetool, and runtime) are
     filled in during construction.
 
     :param config: Test configuration
@@ -246,8 +246,8 @@ def build_windows(config: Namespace) -> BuildWindows:
     Provides a `BuildWindows` instance constructed from the test
     configuration.
 
-    The bundled icon, NSIS template and `makensis` defaults are applied
-    during construction.
+    The bundled icon, NSIS template, and `makensis` defaults are
+    applied during construction.
 
     :param config: Test configuration
     :type config: argparse.Namespace
@@ -274,7 +274,7 @@ def mock_build_config() -> type[BuildConfig]:
 @fixture
 def main() -> Callable[[], int]:
     """
-    Provides the `main` entry point from `pydeployment.main`.
+    Provides the `main` entry point from `pydeployment.__main__`.
 
     Used by the end-to-end test, which invokes it in-process with a
     patched configuration.

@@ -10,12 +10,12 @@ class ArgParser(ArgumentParser):
 
     The parser always registers the version flag and the options shared
     by all platforms (log level, confirmation, archive mode, packaging
-    and identity settings, and the positional `TARGET` option), then
-    adds the option group for `system`: `_add_linux_args` for AppImage
-    settings, `_add_macos_args` for signing and notarization settings,
-    `_add_windows_args` for NSIS settings. When `system` is `None` all
-    three groups are added, which is how the tests exercise every
-    platform's flags at once.
+    and identity settings, and the positional `TARGET` option).
+    It then adds the option group for `system`: `_add_linux_args` for
+    AppImage settings, `_add_macos_args` for signing and notarization
+    settings, and `_add_windows_args` for NSIS settings. When `system`
+    is `None` or unrecognized, all three groups are added, which is how
+    the tests exercise every platform's flags at once.
 
     :param system: Name of system OS (`Linux`, `Darwin`, or `Windows`)
     :type system: str | None
@@ -26,13 +26,12 @@ class ArgParser(ArgumentParser):
         description, then registers the arguments.
 
         `-v`/`--version` prints the package version, and the universal
-        options (`--log`, `-y`/`--no-confirm`, `--no-clean`,
-        `--archive`, `-f`/`--filename`, `-a`/`--appname`,
-        `-o`/`--outdir`, `-r`/`--requirements`, `--venv` and the
-        positional `TARGET`) are added for every system. Finally the
-        platform-specific `add_*_args` helper selected by `system` is
-        called, falling back to adding all of them when `system` is
-        `None`.
+        options for logging, confirmation, archiving, packaging,
+        identity, icon, license, output, requirements, the virtual
+        environment, and the positional `TARGET` are added for every
+        system. Finally, the platform-specific `_add_*_args` helper
+        selected by `system` is called, falling back to adding all of
+        them when `system` is `None` or unrecognized.
 
         :param system: Name of system OS (`Linux`, `Darwin`, or
             `Windows`)
@@ -195,7 +194,7 @@ class ArgParser(ArgumentParser):
         Registers the options used when bundling for Linux AppImages.
 
         `--appdata` takes the AppStream metadata file, `--appimagetool`
-        the path to the appimagetool binary and `--runtime-file` the
+        the path to the appimagetool binary, and `--runtime-file` the
         path to the AppImage runtime. Each is stored under its
         upper-case destination name with a default of `None` so the
         build class can substitute its bundled copy.
@@ -224,15 +223,17 @@ class ArgParser(ArgumentParser):
 
     def _add_macos_args(self) -> None:
         """
-        Registers the options used for macOS bundles, code signing and
-        notarization.
+        Registers the options used for macOS bundles, code signing,
+        and notarization.
 
         These cover the entitlements file (`-E`/`--enti`/
-        `--entitlements`), the signing certificate (`-C`/`--cert`), the
-        keychain profile (`-K`/`--keyc`), the Apple ID, team ID, and
-        app-specific password, plus the remaining macOS-only settings.
-        Values are stored under their upper-case destination names and
-        default to `None`.
+        `--entitlements`), the signing certificate (`-C`/`--cert`/
+        `--certificate`), the keychain profile (`-K`/`--keyc`/
+        `--keychain-profile`), the Apple ID (`-A`/`--apid`/
+        `--apple-id`), the team ID (`-T`/`--tmid`/`--team-id`), and
+        the app-specific password (`-P`/`--pass`/`--password`). The
+        values are stored as `ENTI`, `CERT`, `KEYC`, `APID`, `TMID`,
+        and `PASS`, defaulting to `None`.
         """
         self.add_argument(
             "-E", "--enti", "--entitlements",

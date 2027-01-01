@@ -77,9 +77,9 @@ def test_build_strips_distpath_equals_form(build: Build) -> None:
     """
     Checks that `Build.__init__` removes `--distpath=value`.
 
-    PyInstaller accepts the equals form as well as the separate argument
-    form; the whole token must be dropped so PyInstaller writes to the
-    `dist` directory the rest of the build expects.
+    PyInstaller accepts the equals form as well as the separate
+    argument form; the whole token must be dropped so PyInstaller
+    writes to the `dist` directory the rest of the build expects.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -97,8 +97,10 @@ def test_build_override_platform_vars(build: Build) -> None:
     Checks that `override_platform_vars("LINUX_")` copies the prefixed
     attribute.
 
-    `LINUX_FILENAME` is set on the configuration and must end up on the
-    unprefixed `FILENAME` attribute.
+    `LINUX_FILENAME`, `LINUX_VERSION`, `LINUX_VENV` and
+    `LINUX_PYI_VERSION` are set on the configuration. They must reach
+    the generic names, and the derived package name, interpreter path
+    and PyInstaller pin must be recomputed.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -671,8 +673,12 @@ def test_build_validate_pyi_version(
     code: int
 ) -> None:
     """
-    Checks that `_validate_paths` accepts numeric PyInstaller versions
-    and rejects anything that could escape the pip requirement string.
+    Checks that `_validate_paths` accepts well-formed PyInstaller
+    version strings and rejects anything that could escape the pip
+    requirement string.
+
+    An empty or unset version is accepted, since it falls back to the
+    default pin.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -691,7 +697,8 @@ def test_build_format_options(build: Build) -> None:
     """
     Checks the shape of the rendered build summary.
 
-    The returned text must start with `OPTIONS: {\n` and end with `}`.
+    The returned text must start with `OPTIONS:`, a newline and `{`,
+    and end with `}`.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -1005,7 +1012,7 @@ def test_build_set_up_venv(build: Build, tmp_file: TmpFile, py: str) -> None:
 
     The build is pointed at a temporary directory as its virtual
     environment, `_set_up_venv` is run, and the interpreter path (or
-    `python.exe` on Windows) must then exist.
+    that path with a `.exe` suffix on Windows) must then exist.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -1255,8 +1262,8 @@ def test_build_set_up_venv_create_options(
     Checks the options handed to `venv.create` by `_set_up_venv`.
 
     The environment must be created from scratch with pip and upgraded
-    dependencies and with system site packages enabled; `create` and
-    the command runner are stubbed so no environment is actually built.
+    dependencies, and without system site packages; `create` and the
+    command runner are stubbed so no environment is actually built.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -1290,7 +1297,10 @@ def test_build_set_up_venv_create_options(
 @mark.order(4)
 def test_build_clean(build: Build) -> None:
     """
-    Checks that `_clean` returns `0` when removing build artifacts.
+    Checks that `_clean` returns `0` when there are no artifacts.
+
+    Neither `build` nor `dist` exists in the test configuration, so
+    `_clean` takes the early-return path and still reports `0`.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -1310,6 +1320,11 @@ def test_build_clean_removes_artifacts(
     and neither directory may remain afterward. This exercises the
     deletion path rather than the early-return path used when the
     directories do not exist.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
     """
     tmp_file(dir_="build", path="artifact.txt")
     tmp_file(dir_="dist", path="artifact.txt")
@@ -1327,8 +1342,8 @@ def test_build_clean_removes_readonly_file(
     Checks that `_clean` removes read-only artifacts.
 
     A file inside `build` is made read-only before `_clean` runs, so
-    the chmod branch that exists to address Windows permission errors is
-    exercised; the directory must be gone afterward.
+    the chmod branch that exists to address Windows permission errors
+    is exercised; the directory must be gone afterward.
 
     :param build: Instance of Build
     :type build: pydeployment.build.Build
@@ -1351,7 +1366,7 @@ def test_build_clean_refuses_symlinked_build_dir(
     Checks that `_clean` refuses to delete through a symlinked `build`.
 
     A real directory outside the build tree is linked to as `build`;
-    `_clean` must return `1`, leave the real directory intact and not
+    `_clean` must return `1`, leave the real directory intact, and not
     remove the symlink.
 
     :param build: Instance of Build
@@ -2289,7 +2304,8 @@ def test_build_run_confirm_delete_failure(
     Checks that `run` stops when deleting existing directories is declined.
 
     A `build` directory is created so the deletion prompt is reached,
-    `_confirm_delete_dirs` is stubbed to return `1`, and `run` must
+    `_validate_paths` is stubbed to succeed, and
+    `_confirm_delete_dirs` is stubbed to return `1`; `run` must
     return `1` without starting the build.
 
     :param build: Instance of Build
@@ -2371,7 +2387,7 @@ def test_build_run_declined_confirmation(
     """
     Checks that `run` aborts when the build is not confirmed.
 
-    `NO_CONFIRM` is removed so the prompt is shown, `input` is
+    `NO_CONFIRM` is cleared so the prompt is shown, `input` is
     replaced with a stub answering `n`, and `make_app` is replaced
     with a stub that fails the test if called. `run` must return `1`
     without starting a build.
@@ -2483,7 +2499,7 @@ def test_build_run_prompts_at_debug_and_info(
     level: str
 ) -> None:
     """
-    Checks that `run` asks for confirmation at `DEBUG` as well as `INFO`
+    Checks that `run` asks for confirmation at `DEBUG` and `INFO`
     level.
 
     `LOG` is set to each prompting level and `NO_CONFIRM` is cleared,

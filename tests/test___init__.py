@@ -55,7 +55,7 @@ def test_redact_command(
     line.
 
     For each parametrized command the redacted result must match:
-    values are masked in the separate-argument, `=`, glued short-flag
+    values are masked in the separate-argument, `=`, glued short-flag,
     and abbreviated long-flag forms, while unrelated options and
     wrongly cased options such as `--Password` are left alone. The
     original list must be unchanged afterward.
@@ -203,10 +203,9 @@ def test_pyexe_compiler_layout(
 
     The interpreter path inside a virtual environment differs between
     MSVC Python (`Scripts/python`) and other builds (`bin/python3`).
-    `platform.python_compiler` is patched to report each compiler in
-    turn and the package is reloaded so the platform-dependent branch is
-    exercised regardless of the host platform; the package is reloaded
-    again afterward so the real value is restored for later tests.
+    `platform.python_compiler` is patched, the package is reloaded to
+    exercise the platform branch, and it is reloaded again afterward to
+    restore the real value.
 
     :param monkeypatch: Monkeypatch fixture
     :type monkeypatch: _pytest.monkeypatch.MonkeyPatch

@@ -20,15 +20,15 @@ from .logger import logger
 class Build:
     """
     Platform-independent base class implementing the parts of a build
-    shared by Linux, macOS and Windows.
+    shared by Linux, macOS, and Windows.
 
-    It stores the configuration and logger, resolves the package
+    It stores the configuration and logger, and resolves the package
     resource directory, machine architecture, virtual-environment
-    paths, package name and PyInstaller version, and provides the
+    paths, package name, and PyInstaller version. It also provides the
     helpers every subclass relies on: path validation, option display,
     cleanup of old artifacts, virtual-environment creation, PyInstaller
-    invocation and PyInstaller-argument handling. Subclasses supply the
-    platform packaging steps through `make_app` and `make_arc`.
+    invocation, and PyInstaller-argument handling. Subclasses supply
+    the platform packaging steps through `make_app` and `make_arc`.
 
     :param config: Configuration
     :type config: argparse.Namespace
@@ -212,7 +212,7 @@ class Build:
         :type cmd: list[str]
         :param method: Logger method
         :type method: Callable[[str], None] | None
-        :param kwargs: Keyword arguments to pass to the `run_command` function
+        :param kwargs: Keyword arguments to pass to `run_command`
         :type kwargs: object
         :return: Command output with trailing whitespace removed
         :rtype: str
@@ -235,9 +235,12 @@ class Build:
         translated for PyInstaller (`WARNING` becomes `WARN`) and any
         `PYI_ARGS` appended. For script targets the name of the spec
         file PyInstaller will generate is derived from the target,
-        honoring `-n`/`--name` and `--specpath` in `PYI_ARGS`, and the
+        honoring `-n`/`--name` and `--specpath` in `PYI_ARGS`. The
         generated `.spec` file is moved into `build` so it is not left
         beside the source.
+
+        A target whose name starts with `-` is rejected with an error
+        and return code `1` before PyInstaller is invoked.
 
         :param target: Path to target file
         :type target: str
@@ -291,11 +294,12 @@ class Build:
         exists on disk.
 
         The keys inspected are `ICON`, `LICENSE`, `VENV`,
-        `REQUIREMENTS`, `APPDATA`, `APPIMAGETOOL`, `ENTI`, `NSIS`,
-        and `MAKENSIS`; the first one that points to a missing path is
-        logged and makes the method return `1`. Returns `0` when all
-        set paths exist. Also validates the PyInstaller version string
-        and returns `1` if invalid.
+        `REQUIREMENTS`, `APPDATA`, `APPIMAGETOOL`, `RUNTIME_FILE`,
+        `ENTI`, `NSIS`, and `MAKENSIS`. `APPIMAGETOOL` and `MAKENSIS`
+        must be executable files and `RUNTIME_FILE` must be a regular
+        file. The first bad path is logged and makes the method return
+        `1`. Also validates the PyInstaller version string and returns
+        `1` if invalid.
 
         :return: Return code
         :rtype: int
@@ -368,11 +372,11 @@ class Build:
         Asks whether the existing `build` and `dist` directories may be
         deleted.
 
-        The directories that currently exist are listed in a warning,
-        and the user is prompted unless `NO_CONFIRM` is set or the log
-        level is `ERROR`, in which case deletion is assumed. On
-        confirmation `_clean` is called and `0` is returned; declining
-        returns `1`.
+        The directories that currently exist are listed in a warning.
+        The user is prompted unless `NO_CONFIRM` is set; an empty
+        answer or a closed stdin counts as a decline. On confirmation
+        `_clean` is called and `0` is returned, otherwise `1` is
+        returned.
 
         :return: Return code
         :rtype: int
@@ -405,11 +409,11 @@ class Build:
         Creates or recreates the build virtual environment at
         `self.venv`.
 
-        The environment is built with system site packages, pip and
-        upgraded dependencies; when `REQUIREMENTS` is set that file is
-        installed first, and PyInstaller is installed afterward, pinned
-        to `self.pyi_version` when a version is known. pip output is
-        logged through `self.logger.info`.
+        The environment is created with pip and upgraded dependencies
+        but without system site packages. When `REQUIREMENTS` is set
+        that file is installed first, and PyInstaller is installed
+        afterward, pinned to `self.pyi_version` when a version is
+        known. pip output is logged through `self.logger.info`.
 
         :return: Return code
         :rtype: int
@@ -455,6 +459,10 @@ class Build:
         Files that are not writable are made writable first (a
         recurring problem on Windows) before the tree is deleted with
         `rmtree`, and each removal is logged at debug level.
+
+        A symlinked `build` or `dist` is refused and `1` is returned,
+        and symlinks inside the tree are skipped by the permission
+        fixup.
 
         :return: Return code
         :rtype: int
@@ -518,11 +526,12 @@ class Build:
         native application package.
 
         An override turns PyInstaller's output into an AppImage on
-        Linux, a DMG on macOS or an NSIS installer on Windows, and
+        Linux, a DMG on macOS, or an NSIS installer on Windows, and
         returns the path of the created package, or an integer return
         code when packaging fails. The base implementation does
         nothing.
 
+        :return: Package path or a failure return code
         :rtype: str | int
         """
         pass
@@ -532,12 +541,13 @@ class Build:
         Placeholder that platform subclasses override to package
         PyInstaller's output as an archive.
 
-        An override produces a `.tar.xz` archive on Linux and macOS or
-        a `.zip` archive on Windows instead of a native installer, and
-        returns the path of the created archive, or an integer return
-        code when packaging fails. The base implementation does
+        An override produces a `.tar.xz` archive on Linux and macOS,
+        or a `.zip` archive on Windows instead of a native installer,
+        and returns the path of the created archive, or an integer
+        return code when packaging fails. The base implementation does
         nothing.
 
+        :return: Package path, or a failure return code
         :rtype: str | int
         """
         pass
@@ -554,6 +564,9 @@ class Build:
         produced with `make_app` or `make_arc` depending on `ARCHIVE`,
         and build artifacts are deleted afterward unless `NO_CLEAN` is
         set.
+
+        With a user-supplied `VENV`, `PYI_VERSION` and `REQUIREMENTS`
+        are reported as ignored instead.
 
         :return: Return code, `0` on success or the first non-zero code
             from a step

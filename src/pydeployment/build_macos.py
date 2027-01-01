@@ -16,7 +16,7 @@ class BuildMacos(Build):
 
     PyInstaller produces an `.app` bundle (optionally from a copy of
     the spec file patched with the version, signing identity,
-    entitlements file and bundle identifier). The bundle is notarized
+    entitlements file, and bundle identifier). The bundle is notarized
     when signing credentials are configured, and it is wrapped in a
     compressed `.dmg`. In `ARCHIVE` mode a `.tar.xz` archive is
     produced instead.
@@ -31,10 +31,10 @@ class BuildMacos(Build):
 
         `self.dir` is pointed at the packaged `macos` resource
         directory, `MACOS_`-prefixed configuration values are applied,
-        the bundled `default.icns` icon and `entitlements.plist` are
-        substituted when the corresponding settings are unset, and the
-        icon and windowed-mode options are added to `PYI_ARGS` for
-        script targets.
+        and the bundled `default.icns` icon and `entitlements.plist`
+        are substituted when the corresponding settings are unset. The
+        icon option is added to `PYI_ARGS` for script targets, along
+        with the windowed-mode option when `ARCHIVE` is not set.
 
         :param config: Configuration
         :type config: argparse.Namespace
@@ -64,7 +64,7 @@ class BuildMacos(Build):
 
         The bundle is zipped with `ditto`, submitted with
         `xcrun notarytool submit --wait` using either the stored
-        keychain profile (`KEYC`) or the Apple ID, team ID and
+        keychain profile (`KEYC`) or the Apple ID, team ID, and
         app-specific password (`APID`, `TMID`, `PASS`). The resulting
         ticket is attached with `xcrun stapler staple`. When neither
         set of credentials is complete, `1` is returned.
@@ -131,9 +131,12 @@ class BuildMacos(Build):
 
         `hdiutil` creates and attaches a disk image sized from
         `calc_dir_size`. Then, the bundle is moved in, the usual
-        symbolic link to `/Applications` is added, and the image is
-        detached and converted to compressed read-only (`UDZO`) form as
-        `<package>.dmg`.
+        symbolic link to `/Applications` is added, and the configured
+        icon is set as the volume icon. Detaching retries up to three
+        times, backing off 3 then 6 seconds and forcing detach on the
+        last attempt, because a freshly populated image is often
+        briefly busy. The image is then converted to compressed
+        read-only (`UDZO`) form as `<package>.dmg`.
 
         :param appdir: Path to app bundle
         :type appdir: str
@@ -220,18 +223,20 @@ class BuildMacos(Build):
         self.logger.debug(f"Built DMG: {package}")
         return package
 
-    def _make_app_from_appdir(self, appdir: str) -> str:
+    def _make_app_from_appdir(self, appdir: str) -> str | int:
         """
         Packages an application directory as a DMG.
 
         When a certificate and complete notarization credentials are
-        configured the bundle is notarized first with `_notarize_app`,
-        and the disk image is then produced by `_build_dmg`.
+        configured the bundle is notarized first with `_notarize_app`.
+        A non-zero return code from `_notarize_app` is logged and
+        returned as-is, and the disk image is not built. Otherwise, the
+        disk image is produced by `_build_dmg`.
 
         :param appdir: Path to app directory
         :type appdir: str
-        :return: Package filename
-        :rtype: str
+        :return: Package filename or return code
+        :rtype: str | int
         """
         self.logger.info(f"Packaging app: {basename(appdir)}")
         # Check if using stored keychain profile for notarization
@@ -242,7 +247,10 @@ class BuildMacos(Build):
         ))
         # Notarize app
         if self.is_set("CERT") and any((uses_keyc, uses_apid)):
-            self._notarize_app(appdir)
+            result = self._notarize_app(appdir)
+            if result:
+                self.logger.error(f"Notarization failed: {basename(appdir)}")
+                return result
         # Build DMG
         package = self._build_dmg(appdir)
         self.logger.debug(f"Packaged app: {package}")
@@ -289,10 +297,11 @@ class BuildMacos(Build):
         """
         Builds the macOS application package.
 
-        In `SPEC` mode the configured spec file is copied, the version,
-        signing identity, entitlements path and bundle identifier are
-        rewritten into the copy, PyInstaller runs on it and the copy is
-        moved into `build`; in script mode the matching options are
+        In `SPEC` mode the configured spec file is copied, and the
+        version, entitlements path, and bundle identifier are rewritten
+        into the copy. The signing identity is rewritten as well when
+        `CERT` is set. PyInstaller then runs on the copy, which is
+        moved into `build`. In script mode the matching options are
         added to `PYI_ARGS` and PyInstaller runs on the target. The
         generated `.app` directory is then packaged with
         `_make_app_from_appdir`. A one-file executable is reported as

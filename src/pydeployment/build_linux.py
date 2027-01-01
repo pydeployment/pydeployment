@@ -27,8 +27,8 @@ class BuildLinux(Build):
 
         `self.dir` is pointed at the packaged `linux` resource
         directory, `LINUX_`-prefixed configuration values are applied,
-        and missing settings are defaulted to the bundled `default.png`
-        icon, `appimagetool-<arch>.AppImage` and the matching AppImage
+        and missing settings default to the bundled `default.png` icon,
+        `appimagetool-<arch>.AppImage`, and the matching AppImage
         runtime.
 
         :param config: Configuration
@@ -85,13 +85,22 @@ class BuildLinux(Build):
 
         The file is created at
         `<appdir>/usr/share/applications/<ID>.desktop`
-        from the values already present in the configuration, with the
-        defaults in `KEYS` (`LINUX_DESKTOP_KEYS`) standing in for
-        missing essential keys. `apprun` is the name of the executable
-        that becomes `AppRun` and therefore the launch command of the
-        entry. A relative symbolic link to the desktop file is created
-        at the root of `appdir`, where AppImage tooling expects to find
-        it.
+        from the values already present in the configuration. Missing
+        `Type`, `Name`, `Exec`, and `Categories` values fall back to
+        their defaults, and a missing `Icon` falls back to the icon
+        file name without its extension. `KEYS` (`LINUX_DESKTOP_KEYS`)
+        gives the order in which keys are written. `apprun` is the name
+        of the executable that becomes `AppRun`, and so the launch
+        command of the entry. A relative symbolic link to the desktop
+        file is created at the root of `appdir`, where AppImage tooling
+        expects to find it.
+
+        `1` is returned when `ID` is not a plain file name, or when a
+        value contains a control character. In the second case the
+        partially written entry is left behind.
+
+        `X-AppImage-Version` is always written from `VERSION` when that
+        value is set.
 
         :param appdir: Path to app directory
         :type appdir: str
@@ -177,9 +186,13 @@ class BuildLinux(Build):
         The application executable is renamed to `AppRun`, the desktop
         file is created and the icon copied, and the configured
         appimagetool is run with `APPIMAGE_EXTRACT_AND_RUN=1`,
-        `APPIMAGETOOL_APP_NAME` and `ARCH` set in its environment,
+        `APPIMAGETOOL_APP_NAME`, and `ARCH` set in its environment,
         producing `<package>.AppImage`. In the event of an error in
         making the desktop file, returns an error code.
+
+        The icon is also linked as `.DirIcon`, `APPDATA` metadata is
+        added when configured, and `-v` is passed to appimagetool at
+        `DEBUG` level.
 
         :param appdir: Path to app directory
         :type appdir: str

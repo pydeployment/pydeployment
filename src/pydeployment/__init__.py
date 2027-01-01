@@ -160,10 +160,10 @@ def run_command(cmd: list[str], **kwargs: object) -> Iterator[str]:
     stdout piped and opened in text mode, and every keyword argument in
     `kwargs` is forwarded to `Popen`. Lines are yielded as they are
     produced so callers can log build output incrementally; once the
-    process ends the pipe is closed and, if the exit status is
-    non-zero, `subprocess.CalledProcessError` is raised with the
-    command already passed through `redact_command` so that sensitive
-    argument values never reach logs or tracebacks.
+    process ends the pipe is closed. If the exit status is non-zero,
+    `subprocess.CalledProcessError` is raised. Its command has been
+    passed through `redact_command`, so sensitive argument values
+    never reach logs or tracebacks.
 
     Because the function is a generator, the command is not checked
     until iteration begins: an empty `cmd` raises `ValueError` on the
@@ -179,6 +179,7 @@ def run_command(cmd: list[str], **kwargs: object) -> Iterator[str]:
     :return: Output line
     :rtype: Iterator[str]
     :raises ValueError: If `cmd` is empty
+    :raises CalledProcessError: If the exit status is non-zero
     """
     # An empty command cannot be executed; reject it explicitly so the
     # error is the same on every platform instead of depending on how

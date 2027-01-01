@@ -26,7 +26,9 @@ def test_main(
 
     `BuildConfig.get_config` is replaced with a stub returning the test
     configuration, `CERT` is removed from that configuration so no
-    signing is attempted, and `main()` must return `0`.
+    signing is attempted, and `main()` must return `0`. The finished
+    package must appear in `OUTDIR`, and `build` and `dist` must be
+    removed afterward.
 
     :param main: Main function
     :type main: Callable[[], int]

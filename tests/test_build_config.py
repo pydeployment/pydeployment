@@ -69,7 +69,8 @@ def test_build_config_get_config_from_env(
 
     With `ENV_FILE` unset the result must be an empty dictionary. When
     `ENV_FILE` points at a temporary environment file the values in
-    that file must be returned.
+    that file must be returned. A missing file must again yield an
+    empty dictionary and must not log a `PYI_ARGS` warning.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
@@ -271,6 +272,11 @@ def test_build_config_get_config_from_argv_pyi_args(
     Command line options before the separator must still be parsed as
     PyDeployment options, while everything after it must be passed
     through verbatim as PyInstaller arguments.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
     """
     with monkeypatch.context() as m:
         # Supply normal options followed by a PyInstaller separator
@@ -309,14 +315,17 @@ def test_build_config_validate_target(
     Checks that `_validate_target` detects missing targets.
 
     It must return `0` when `TARGET` points to an existing temporary
-    file and `1` when no target is configured.
+    file, and `1` when the target file does not exist or no target is
+    configured.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
-    :param target: Target filename
-    :type target: str
+    :param target: Target filename, or `None` for no target
+    :type target: str | None
+    :param exists_: Whether the target file is created on disk
+    :type exists_: bool
     :param code: Return code
     :type code: int
     """
@@ -405,8 +414,9 @@ def test_build_config_handle_defaults(target: str, mode: str) -> None:
     Checks that `_handle_defaults` derives values from the target name.
 
     `MODE` must become `SPEC` for a `.spec` target and `PY` for a `.py`
-    target, and `FILENAME`, `ID` and `OUTDIR` must be filled in from
-    the target.
+    target. `FILENAME`, `ID`, and `OUTDIR` must be filled in from the
+    target, `APPNAME` must fall back to the filename, and `PUBLISHER`
+    must fall back to `AUTHOR`.
 
     :param target: Target filename
     :type target: str
