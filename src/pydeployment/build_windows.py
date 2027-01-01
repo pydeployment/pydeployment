@@ -1,6 +1,6 @@
 from argparse import Namespace
 from glob import glob
-from os.path import abspath, basename, isdir, join 
+from os.path import abspath, basename, isdir, join
 from shutil import copy, make_archive, move
 
 from .build import Build
@@ -26,7 +26,7 @@ class BuildWindows(Build):
         `self.dir` is pointed at the packaged `windows` resource
         directory, `WINDOWS_`-prefixed configuration values are
         applied, missing settings are defaulted to the bundled
-        `default.ico` icon, `build.nsi` template and `makensis.exe`
+        `default.ico` icon, `build.nsi` template, and `makensis.exe`
         path, and the icon option is added to `PYI_ARGS` for script
         targets.
 
@@ -69,11 +69,16 @@ class BuildWindows(Build):
         """
         Compiles the NSIS installer for an application directory.
 
-        The configured NSIS template, the icon and the optional license
+        The configured NSIS template, the icon, and the optional license
         file are copied into `build`, `makensis` is run on the
         template, and the resulting `.exe` is moved into the current
         working directory and returned by name. Returns `1` if no
         `.exe` file is found.
+
+        One value file per NSIS variable (`APPDIR`, `FILENAME`, `ICON`,
+        `INSTALLSIZE`, `ARCH`, ...) is also written. A value containing
+        a control character is rejected with `1` before `makensis`
+        runs.
 
         :param appdir: Path to app directory
         :type appdir: str

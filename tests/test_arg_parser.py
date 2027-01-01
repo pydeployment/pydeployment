@@ -75,7 +75,7 @@ def test_arg_parser(
     arg_parser: ArgParser,
     capsys: CaptureFixture,
     input_: list[str],
-    attr: str,
+    attr: str | None,
     result: str | Ns
 ) -> None:
     """
@@ -96,7 +96,7 @@ def test_arg_parser(
     :param input_: Input for argument parser
     :type input_: list[str]
     :param attr: Attribute name
-    :type attr: str
+    :type attr: str | None
     :param result: Expected output string or namespace
     :type result: str | argparse.Namespace
     """
@@ -117,9 +117,9 @@ def test_arg_parser_platform_scoping() -> None:
     Checks that platform-specific options are only registered for
     their own platform.
 
-    A Linux parser must reject the macOS-only `--cert` option
-    A Windows parser must reject the Linux-only `--appdata` option
-    A macOS parser must reject the Windows-only `--nsis` option
+    A Linux parser must reject the macOS-only `--cert` option.
+    A Windows parser must reject the Linux-only `--appdata` option.
+    A macOS parser must reject the Windows-only `--nsis` option.
 
     Each parser must also accept the option group for its own platform:
     `--appdata` on Linux, `--cert` on macOS and `--nsis` on Windows, so

@@ -21,11 +21,11 @@ def test_build_linux(build_linux: BuildLinux) -> None:
     """
     Checks that the Linux defaults were applied.
 
-    The configured `ICON`, `APPIMAGETOOL, and `RUNTIME_FILE` files must
+    The configured `ICON`, `APPIMAGETOOL`, and `RUNTIME_FILE` files must
     exist.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     """
     assert exists(build_linux.config.ICON)
     assert exists(build_linux.config.APPIMAGETOOL)
@@ -42,7 +42,7 @@ def test_build_linux_get_appimagetool(build_linux: BuildLinux) -> None:
     installed package.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     """
     assert exists(build_linux._get_appimagetool())
 
@@ -57,7 +57,7 @@ def test_build_linux_get_appimage_runtime(build_linux: BuildLinux) -> None:
     installed package.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     """
     assert exists(build_linux._get_appimage_runtime())
 
@@ -125,7 +125,7 @@ def test_build_linux_make_desktop_file(
     link to it at the root of that directory.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -167,7 +167,7 @@ def test_build_linux_make_desktop_file_keeps_configured_keys(
     the `Utility` default.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -205,7 +205,7 @@ def test_build_linux_make_desktop_file_invalid_id(
     and leave the applications directory empty.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param bad_id: Invalid application ID
@@ -233,7 +233,7 @@ def test_build_linux_add_appdata(
     present in `usr/share/metainfo`.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -257,7 +257,7 @@ def test_build_linux_make_app_from_appdir(
     The file at the returned package path must exist.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -316,7 +316,7 @@ def test_build_linux_make_app_from_appdir_command(
     package filename must follow the derived package name.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
@@ -375,7 +375,7 @@ def test_build_linux_make_app_from_appdir_default_command(
     and still name the app directory last.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
@@ -426,7 +426,7 @@ def test_build_linux_make_app_from_appdir_failure(
     error instead of returning the expected package filename.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
@@ -463,7 +463,7 @@ def test_build_linux_make_app_from_appdir_invalid_desktop_key(
     copying the icon or running appimagetool and return the error code.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -493,7 +493,7 @@ def test_build_linux_make_app(build_linux: BuildLinux) -> None:
     `make_app` must exist.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     """
     build_linux._set_up_venv()
     package = build_linux.make_app()
@@ -512,7 +512,7 @@ def test_build_linux_make_arc_from_appdir(
     The `.tar.xz` file at the returned package path must exist.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -536,7 +536,7 @@ def test_build_linux_make_app_onefile_error(
     that no application directory was produced and return `1`.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
@@ -604,7 +604,7 @@ def test_build_linux_make_arc_from_appdir_license(
     the application directory before archiving.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -627,7 +627,7 @@ def test_build_linux_make_arc(build_linux: BuildLinux) -> None:
     `make_arc` must exist.
 
     :param build_linux: Instance of BuildLinux
-    :type build_linux: pydeployment.build.BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
     """
     build_linux._set_up_venv()
     package = build_linux.make_arc()

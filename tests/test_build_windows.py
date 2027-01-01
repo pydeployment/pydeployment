@@ -26,7 +26,7 @@ def test_build_windows(build_windows: BuildWindows) -> None:
     The configured `ICON`, `NSIS`, and `MAKENSIS` files must exist.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     """
     assert exists(build_windows.config.ICON)
     assert exists(build_windows.config.NSIS)
@@ -46,7 +46,7 @@ def test_build_windows_get_makensis(build_windows: BuildWindows) -> None:
     The path returned must exist in the installed package.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     """
     assert exists(build_windows._get_makensis())
 
@@ -135,7 +135,7 @@ def test_build_windows_make_app_from_appdir(
     method must exist.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -191,7 +191,7 @@ def test_build_windows_make_app_from_appdir_without_license(
     `makensis` still produces and returns the installer.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
@@ -234,14 +234,14 @@ def test_build_windows_make_app_from_appdir_build_info(
     """
     Checks the NSIS build-info files written before `makensis` runs.
 
-    `makensis` is stubbed and a fake installer is produced in `build`
-    by the stub; the files `APPDIR`, `FILENAME`, `ICON`, `LICENSE`,
-    `INSTALLSIZE` and `ARCH` must contain the values taken from the
+    `makensis` is stubbed and the stub writes a fake installer into
+    `build`. The files `APPDIR`, `FILENAME`, `ICON`, `LICENSE`,
+    `INSTALLSIZE`, and `ARCH` must contain values taken from the
     configuration and the app directory, and the returned filename must
     be the moved installer.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
@@ -320,7 +320,7 @@ def test_build_windows_make_app_from_appdir_makensis_failure(
     error instead of returning an installer filename.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
@@ -400,7 +400,7 @@ def test_build_windows_make_app_from_appdir_invalid_value(
     `makensis` and must not write the offending info file.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
@@ -441,7 +441,7 @@ def test_build_windows_make_app(build_windows: BuildWindows) -> None:
     `make_app` must exist.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     """
     build_windows._set_up_venv()
     package = build_windows.make_app()
@@ -460,7 +460,7 @@ def test_build_windows_make_arc_from_appdir(
     The archive at the returned package path must exist.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -484,7 +484,7 @@ def test_build_windows_make_app_onefile_error(
     that no application directory was produced and return `1`.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
@@ -553,7 +553,7 @@ def test_build_windows_make_arc_from_appdir_license(
     the application directory before archiving.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     """
@@ -576,7 +576,7 @@ def test_build_windows_make_arc(build_windows: BuildWindows) -> None:
     `make_arc` must exist.
 
     :param build_windows: Instance of BuildWindows
-    :type build_windows: pydeployment.build.BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
     """
     build_windows._set_up_venv()
     package = build_windows.make_arc()

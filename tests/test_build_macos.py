@@ -268,7 +268,7 @@ def test_build_macos_notarize_app_apple_id(
     """
     Checks that `_notarize_app` submits with the Apple ID credentials.
 
-    With `APID`, `TMID` and `PASS` set and no keychain profile, the
+    With `APID`, `TMID`, and `PASS` set and no keychain profile, the
     zipped bundle must be submitted with `--apple-id`, `--team-id` and
     `--password`, followed by the stapler step, and the method must
     return `0`. The module-level command runner is stubbed so no macOS
@@ -414,7 +414,7 @@ def test_build_macos_notarize_app_failure(
     The command runner is replaced with a stub that lets the `ditto`
     zip step succeed and then raises `CalledProcessError` on the
     submit call, as the module-level `run_command` does when
-    `notarytool` exits non-zero; `_notarize_app` must propagate the
+    `notarytool` exits non-zero. `_notarize_app` must propagate that
     error and must not run the stapler step.
 
     :param build_macos: Instance of BuildMacos
@@ -526,8 +526,8 @@ def test_build_macos_build_dmg_detach_already_unmounted(
 
     `hdiutil detach` is made to raise `CalledProcessError` after the
     mounted directory has disappeared, as when the volume was ejected
-    but the command still exited non-zero; the method must accept the
-    successful ejection, skip the force detach and still convert the
+    but the command still exited non-zero. The method must accept the
+    successful ejection, skip the force detach, and still convert the
     image.
 
     :param build_macos: Instance of BuildMacos
@@ -716,7 +716,7 @@ def test_build_macos_make_app_from_appdir_notarizes_apple_id(
     Checks that `_make_app_from_appdir` notarizes with Apple ID
     credentials when no keychain profile is configured.
 
-    With `CERT`, `APID`, `TMID` and `PASS` set and `KEYC` absent, the
+    With `CERT`, `APID`, `TMID`, and `PASS` set and `KEYC` absent, the
     Apple-ID branch of the notarization guard must trigger, so the
     stubbed notarization step runs before the stubbed DMG step and the
     DMG name is returned.
@@ -813,9 +813,8 @@ def test_build_macos_make_app_from_appdir_notarize_failure(
     Checks how `_make_app_from_appdir` reacts to a failed notarization.
 
     With `CERT` and `KEYC` set and `_notarize_app` stubbed to return
-    `1`, the method currently still runs the DMG step and returns the
-    DMG name; this pins that behavior so a change to abort on failed
-    notarization is a deliberate test change.
+    `1`, `_make_app_from_appdir` must return `1` and must not reach
+    the DMG step.
 
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build_macos.BuildMacos
@@ -843,9 +842,9 @@ def test_build_macos_make_app_from_appdir_notarize_failure(
             "_build_dmg",
             lambda appdir: calls.append("dmg") or "app.dmg"
         )
-        assert build_macos._make_app_from_appdir(d) == "app.dmg"
-    # A failed notarization is currently ignored and the DMG still built
-    assert calls == ["notarize", "dmg"]
+        assert build_macos._make_app_from_appdir(d) == 1
+    # A failed notarization must stop the build before the DMG step
+    assert calls == ["notarize"]
 
 
 @mark.order(6)
@@ -1117,7 +1116,7 @@ def test_build_macos_make_app_py_mode_adds_signing_args(
     Checks that script-mode `make_app` injects signing options.
 
     With `MODE` set to `PY` and `CERT` configured, `make_app` must add
-    `--codesign-identity`, `--osx-entitlements-file` and
+    `--codesign-identity`, `--osx-entitlements-file`, and
     `--osx-bundle-identifier` to `PYI_ARGS` before packaging.
 
     :param build_macos: Instance of BuildMacos

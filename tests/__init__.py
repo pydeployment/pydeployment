@@ -17,8 +17,8 @@ class TmpFile:
         """
         Stores the pytest `tmp_path` directory.
 
-        Every directory and file created by later calls to `call` is
-        placed inside this path.
+        Every directory and file created by later calls is placed
+        inside this path.
 
         :param tmp_path: Temporary path
         :type tmp_path: pathlib.PosixPath
