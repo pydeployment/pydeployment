@@ -56,8 +56,7 @@ class BuildConfig:
         """
         return not (key not in dict_.keys() or not dict_[key])
 
-    @staticmethod
-    def _get_config_from_env() -> dict:
+    def _get_config_from_env(self) -> dict:
         """
         Loads variables from the environment file using
         `dotenv_values`.
@@ -81,7 +80,12 @@ class BuildConfig:
         config: dict = dotenv_values(env_file)
         # Remove `PYI_ARGS` if it exists; This option is not supported to
         # avoid needing to parse a string for arguments
-        config.pop("PYI_ARGS", None)
+        if "PYI_ARGS" in config:
+            self.logger.warning(
+                f"Ignoring PYI_ARGS from environment file '{env_file}'; "
+                "pass PyInstaller arguments on the command line after '--'"
+            )
+            config.pop("PYI_ARGS")
         # Executable paths and launcher keys from an implicit `.env` could
         # point at arbitrary binaries; accept them only from an explicitly
         # chosen ENV_FILE or from the command line
@@ -97,6 +101,11 @@ class BuildConfig:
                     "LINUX", "MACOS", "WINDOWS"
                 ) else key
                 if base in unsafe:
+                    self.logger.warning(
+                        f"Ignoring {key} from implicit environment file "
+                        f"'{env_file}'; set ENV_FILE explicitly or pass "
+                        "this option on the command line"
+                    )
                     config.pop(key)
         # Coerce target to a single-item list
         if (
@@ -247,7 +256,7 @@ class BuildConfig:
         :rtype: argparse.Namespace | int
         """
         # Get configuration from environment file
-        env = BuildConfig._get_config_from_env()
+        env = self._get_config_from_env()
         # Get configuration from command line arguments
         args = self._get_config_from_argv()
         # Override values in env that are not empty in args
