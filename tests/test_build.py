@@ -61,6 +61,9 @@ def test_build_strips_distpath_from_pyi_args(build: Build) -> None:
     `PYI_ARGS` is set to a list containing `--distpath`, its value and
     another PyInstaller option; rebuilding from the configuration must
     drop only the `--distpath` pair.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
     """
     build.config.PYI_ARGS = [
         "--onefile", "--distpath", "ignored", "--noconfirm"
@@ -1281,7 +1284,7 @@ def test_build_set_up_venv_create_options(
     assert options["clear"] is True
     assert options["with_pip"] is True
     assert options["upgrade_deps"] is True
-    assert options["system_site_packages"] is True
+    assert options["system_site_packages"] is False
 
 
 @mark.order(4)
@@ -1350,6 +1353,11 @@ def test_build_clean_refuses_symlinked_build_dir(
     A real directory outside the build tree is linked to as `build`;
     `_clean` must return `1`, leave the real directory intact and not
     remove the symlink.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
     """
     target = tmp_file(dir_="real", path="artifact.txt")[0]
     symlink(target, "build")
@@ -1368,6 +1376,11 @@ def test_build_clean_refuses_broken_symlink(
 
     `exists` follows the link and reports `False`, so the entry must be
     caught through `islink` instead of being skipped.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
     """
     target = tmp_file(dir_="gone")[0]
     symlink(join(target, "missing"), "build")
@@ -2216,6 +2229,54 @@ def test_build_run_skips_venv_and_clean(
         assert build.run() == 0
         # Only packaging and the final move must run
         assert calls == ["make", "move"]
+
+
+@mark.order(4)
+def test_build_run_warns_when_venv_makes_options_inert(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch,
+    caplog: LogCaptureFixture
+) -> None:
+    """
+    Checks that `run` warns about options `VENV` disables.
+
+    With `VENV` set, `_set_up_venv` is skipped, so a configured
+    `PYI_VERSION` pin and `REQUIREMENTS` file are not applied; both
+    must produce a warning, and no pip installation may be attempted.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
+    """
+    # A package path the stubbed packaging step can consume
+    _, p = tmp_file(path="tmp.txt")
+    def fail_venv() -> int:
+        # The environment step must not run when VENV is set
+        raise AssertionError("_set_up_venv must not be called")
+    with caplog.at_level("WARNING", logger="PyDeployment"):
+        with monkeypatch.context() as m:
+            # Supply the user's own environment with inert options set
+            m.setitem(build.config.__dict__, "VENV", ".venv")
+            m.setitem(build.config.__dict__, "PYI_VERSION", "6.16.0")
+            m.setitem(
+                build.config.__dict__, "REQUIREMENTS", "requirements.txt"
+            )
+            # Stub every remaining step
+            m.setattr(build, "_validate_paths", lambda: 0)
+            m.setattr(build, "_set_up_venv", fail_venv)
+            m.setattr(build, "make_app", lambda: p)
+            m.setattr(build, "_clean", lambda: 0)
+            m.setattr(build, "_move_app", lambda package: 0)
+            assert build.run() == 0
+    # Both disabled options must be called out explicitly
+    assert "PYI_VERSION is ignored" in caplog.text
+    assert "REQUIREMENTS not installed" in caplog.text
 
 
 @mark.order(4)
