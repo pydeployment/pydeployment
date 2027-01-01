@@ -417,9 +417,15 @@ class Build:
         self.logger.info(
             f"Setting up virtual environment: {self.venv}"
         )
+        self.logger.warning(
+            "Creating a limited virtual environment: system-installed "
+            "packages are not visible to the build. If your project "
+            "needs them (for example PyGObject), set VENV to use and "
+            "manage your own environment"
+        )
         create(
             self.venv,
-            system_site_packages=True,
+            system_site_packages=False,
             clear=True,
             with_pip=True,
             upgrade_deps=True
@@ -584,6 +590,19 @@ class Build:
             result = self._set_up_venv()
             if result:
                 return result
+        else:
+            # Only `_set_up_venv` applies these; with a user-supplied
+            # environment they would silently do nothing
+            if self.is_set("PYI_VERSION"):
+                self.logger.warning(
+                    "PYI_VERSION is ignored when VENV is set; install "
+                    "PyInstaller yourself"
+                )
+            if self.is_set("REQUIREMENTS"):
+                self.logger.warning(
+                    "REQUIREMENTS not installed; VENV is expected to "
+                    "be complete"
+                )
         # Build package
         if not self.config.ARCHIVE:
             package = self.make_app()
