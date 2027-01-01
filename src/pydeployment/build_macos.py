@@ -96,6 +96,16 @@ class BuildMacos(Build):
             self.is_set("APID"), self.is_set("TMID"), self.is_set("PASS")
         )):
             self.logger.info("Using Apple ID: ***")
+            # `xcrun notarytool` only accepts the password as an
+            # argument or from a keychain profile. Warn about the
+            # exposure and steer users to `pydeploy -K <profile>`
+            # (stored credentials).
+            self.logger.warning(
+                "Passing the app-specific password as a command-line argument "
+                "exposes it to other local users; store it with 'xcrun "
+                "notarytool store-credentials' and pass --keychain-profile "
+                "instead"
+            )
             self.run_command(
                 [
                     "/usr/bin/xcrun", "notarytool", "submit", zip_,
