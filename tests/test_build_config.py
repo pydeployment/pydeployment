@@ -2,6 +2,7 @@ from argparse import Namespace
 from os import environ
 
 from pytest import mark
+from _pytest.logging import LogCaptureFixture
 from _pytest.monkeypatch import MonkeyPatch
 
 from pydeployment.build_config import BuildConfig
@@ -58,8 +59,10 @@ def test_build_config_is_set(
 
 @mark.order(3)
 def test_build_config_get_config_from_env(
+    build_config: BuildConfig,
     tmp_file: TmpFile,
-    monkeypatch: MonkeyPatch
+    monkeypatch: MonkeyPatch,
+    caplog: LogCaptureFixture
 ) -> None:
     """
     Checks that `_get_config_from_env` reads the environment file.
@@ -68,10 +71,14 @@ def test_build_config_get_config_from_env(
     `ENV_FILE` points at a temporary environment file the values in
     that file must be returned.
 
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
     :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
     """
     # Write an environment file into a temporary directory
     d, _ = tmp_file(dir_="env", path=".env")
@@ -81,19 +88,24 @@ def test_build_config_get_config_from_env(
     with monkeypatch.context() as m:
         # No ENV_FILE means an empty configuration
         m.delenv("ENV_FILE", raising=False)
-        assert BuildConfig._get_config_from_env() == {}
+        assert build_config._get_config_from_env() == {}
         # Point the loader at the temporary environment file
         m.setenv("ENV_FILE", env_file)
-        config = BuildConfig._get_config_from_env()
+        config = build_config._get_config_from_env()
         # The value from the file must be loaded
         assert config["FILENAME"] == "envname"
         # A missing environment file must yield an empty configuration
         m.setenv("ENV_FILE", f"{d}/missing.env")
-        assert BuildConfig._get_config_from_env() == {}
+        assert build_config._get_config_from_env() == {}
+        # A file without `PYI_ARGS` must not log the `PYI_ARGS` warning
+        assert not any(
+            "PYI_ARGS" in record.getMessage() for record in caplog.records
+        )
 
 
 @mark.order(3)
 def test_build_config_get_config_from_env_default_path(
+    build_config: BuildConfig,
     monkeypatch: MonkeyPatch
 ) -> None:
     """
@@ -104,6 +116,8 @@ def test_build_config_get_config_from_env_default_path(
     removed from the environment; the loader must read the values from
     that default file.
 
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
     :param monkeypatch: Monkeypatch fixture
     :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
     """
@@ -113,15 +127,17 @@ def test_build_config_get_config_from_env_default_path(
     with monkeypatch.context() as m:
         # No ENV_FILE means the default `.env` path is used
         m.delenv("ENV_FILE", raising=False)
-        config = BuildConfig._get_config_from_env()
+        config = build_config._get_config_from_env()
     # The value from the default file must be loaded
     assert config["FILENAME"] == "defaultname"
 
 
 @mark.order(3)
 def test_build_config_implicit_env_drops_unsafe_keys(
+    build_config: BuildConfig,
     tmp_file: TmpFile,
-    monkeypatch: MonkeyPatch
+    monkeypatch: MonkeyPatch,
+    caplog: LogCaptureFixture
 ) -> None:
     """
     Checks that `_get_config_from_env` drops executable paths from an
@@ -133,10 +149,14 @@ def test_build_config_implicit_env_drops_unsafe_keys(
     `TryExec`, `APPIMAGETOOL`, `MAKENSIS`) must be removed, while
     unrelated values must be kept.
 
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
     :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
     """
     # Write an implicit `.env` containing unsafe and safe keys
     d = tmp_file(dir_="env")[0]
@@ -153,10 +173,17 @@ def test_build_config_implicit_env_drops_unsafe_keys(
         # Use the implicit `.env` in a temporary working directory
         m.delenv("ENV_FILE", raising=False)
         m.chdir(d)
-        config = BuildConfig._get_config_from_env()
+        config = build_config._get_config_from_env()
     # Unsafe executable paths must be dropped
     for key in ("VENV", "LINUX_MAKENSIS", "Exec", "TryExec"):
         assert key not in config
+    # Each dropped key must be announced, naming the implicit file
+    for key in ("VENV", "LINUX_MAKENSIS", "Exec", "TryExec"):
+        assert any(
+            key in record.getMessage() and ".env" in record.getMessage()
+            for record in caplog.records
+            if record.levelname == "WARNING"
+        ), f"no warning logged for dropped key {key}"
     # Safe values must be preserved
     assert config["FILENAME"] == "envname"
     assert config["LINUX_NAME"] == "App"
@@ -181,7 +208,7 @@ def test_build_config_get_config_cli_overrides_env(
     with monkeypatch.context() as m:
         # Supply a filename only through the environment file
         m.setattr(
-            BuildConfig,
+            build_config,
             "_get_config_from_env",
             lambda: {"FILENAME": "envname"}
         )
@@ -513,7 +540,7 @@ def test_build_config_cli_precedence_over_env(
     with monkeypatch.context() as m:
         # Provide an environment configuration containing two values
         m.setattr(
-            BuildConfig,
+            build_config,
             "_get_config_from_env",
             lambda: {"FILENAME": "envname", "VERSION": "1.0"}
         )
@@ -551,7 +578,7 @@ def test_build_config_empty_cli_value_keeps_env(
     with monkeypatch.context() as m:
         # Supply a filename only through the environment file
         m.setattr(
-            BuildConfig,
+            build_config,
             "_get_config_from_env",
             lambda: {"FILENAME": "envname"}
         )
@@ -606,11 +633,16 @@ def test_build_config_get_config_empty_target(
     With an empty environment file and a command line that omits the
     positional target, `_handle_target` must report failure and
     `get_config` must return `1` instead of building a namespace.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
     """
     with monkeypatch.context() as m:
         # Ensure the environment file supplies no target
         m.setattr(
-            BuildConfig,
+            build_config,
             "_get_config_from_env",
             lambda: {}
         )
@@ -622,8 +654,10 @@ def test_build_config_get_config_empty_target(
 
 @mark.order(3)
 def test_build_config_get_config_from_env_target(
+    build_config: BuildConfig,
     tmp_file: TmpFile,
-    monkeypatch: MonkeyPatch
+    monkeypatch: MonkeyPatch,
+    caplog: LogCaptureFixture
 ) -> None:
     """
     Checks that an environment-file target is coerced to a list and
@@ -633,10 +667,14 @@ def test_build_config_get_config_from_env_target(
     `PYI_ARGS` to a string. `_get_config_from_env` must return the
     target as a one-element list and must not expose `PYI_ARGS`.
 
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
     :param tmp_file: Temporary file function
     :type tmp_file: TmpFile
     :param monkeypatch: Monkeypatch fixture
     :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
     """
     # Create a temporary directory and write a `.env` file inside it
     d = tmp_file(dir_="env")[0]
@@ -646,11 +684,18 @@ def test_build_config_get_config_from_env_target(
     with monkeypatch.context() as m:
         # Point the loader at the temporary environment file
         m.setenv("ENV_FILE", env_file)
-        config = BuildConfig._get_config_from_env()
+        config = build_config._get_config_from_env()
     # A string target must be wrapped in a list
     assert config["TARGET"] == ["app.py"]
     # `PYI_ARGS` is not supported in the environment file
     assert "PYI_ARGS" not in config
+    # The dropped `PYI_ARGS` must be announced exactly once
+    pyi_warnings = [
+        record.getMessage() for record in caplog.records
+        if record.levelname == "WARNING" and "PYI_ARGS" in record.getMessage()
+    ]
+    assert len(pyi_warnings) == 1
+    assert env_file in pyi_warnings[0]
 
 
 @mark.order(3)
