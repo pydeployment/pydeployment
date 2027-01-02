@@ -484,6 +484,12 @@ class Build:
             "needs them (for example PyGObject), set VENV to use and "
             "manage your own environment"
         )
+        if islink(self.venv):
+            self.logger.error(
+                "Refusing to use symlinked virtual environment: "
+                f"{self.venv}; remove the symlink or choose another VENV"
+            )
+            return 1
         if (
             exists(self.venv) and
             not exists(join(self.venv, "pyvenv.cfg")) and

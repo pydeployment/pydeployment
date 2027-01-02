@@ -1119,6 +1119,60 @@ def test_build_macos_make_app_spec_mode_symlink_refused(
 
 @mark.order(6)
 @macos
+def test_build_macos_make_app_spec_mode_symlinked_build(
+    build_macos: BuildMacos,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that spec-mode `make_app` refuses a symlinked `build`
+    directory.
+
+    A real directory outside the build tree is linked to as `build`
+    and the spec target has values `_sub` can rewrite. After
+    PyInstaller runs on the rewritten copy, `make_app` must return `1`
+    and leave the copy beside the source instead of moving it through
+    the link.
+
+    :param build_macos: Instance of BuildMacos
+    :type build_macos: pydeployment.build_macos.BuildMacos
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A real directory outside the build tree that `build` links to
+    target = tmp_file(dir_="real", path="artifact.txt")[0]
+    symlink(target, "build")
+    # Create the spec target with values `_sub` can rewrite
+    src, spec = tmp_file(dir_="src", path="app.spec")
+    with open(spec, "w", encoding="utf-8") as f:
+        f.write("BUNDLE(exe, version=None, bundle_identifier=None)\n")
+    # Record PyInstaller commands the stub receives
+    commands = []
+    def fake_run(cmd: list[str], **kwargs: object) -> Iterator[str]:
+        # Record the command without executing it
+        commands.append(cmd)
+        return iter(())
+    with monkeypatch.context() as m:
+        # Select spec mode against the temporary spec file
+        m.setitem(build_macos.config.__dict__, "MODE", "SPEC")
+        m.setitem(build_macos.config.__dict__, "TARGET", spec)
+        m.setitem(build_macos.config.__dict__, "ID", "com.example.app")
+        m.setitem(build_macos.config.__dict__, "VERSION", "1.2.3")
+        # Skip the real PyInstaller run
+        m.setattr("pydeployment.build.run_command", fake_run)
+        assert build_macos.make_app() == 1
+    # PyInstaller must have been handed the rewritten `~.spec` copy
+    assert len(commands) == 1
+    # The rewritten copy must stay beside the source and never reach
+    # the link target
+    assert exists(join(src, "app~.spec"))
+    assert not exists(join(target, "app~.spec"))
+
+
+@mark.order(6)
+@macos
 def test_build_macos_make_app_onefile_error(
     build_macos: BuildMacos,
     tmp_file: TmpFile,

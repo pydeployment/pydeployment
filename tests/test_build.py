@@ -1410,6 +1410,60 @@ def test_build_set_up_venv_refuses_non_venv_directory(
 
 
 @mark.order(4)
+def test_build_set_up_venv_refuses_symlinked_venv(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_set_up_venv` refuses a symlinked environment path.
+
+    The `VENV` attribute is pointed at a symlink to a real directory
+    holding `pyvenv.cfg` and a regular file, so the non-empty directory
+    guard alone would pass and `venv.create(clear=True)` would clear
+    the link target. `_set_up_venv` must return `1` without creating an
+    environment or running any pip command, and the target and its
+    contents must survive.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A real directory that looks like an existing virtual environment
+    d, _ = tmp_file(dir_="real-venv", path="artifact.txt")
+    with open(join(d, "pyvenv.cfg"), "w", encoding="utf-8") as f:
+        f.write("home = /usr/bin\n")
+    # A symlink pointing at that directory stands in for `VENV`
+    link_dir = tmp_file(dir_="links")[0]
+    link = join(link_dir, "venv")
+    symlink(d, link)
+    build.venv = link
+    build.py = join(link, PYEXE)
+    # Any creation or pip command means the guard is missing
+    def fail(message: str) -> object:
+        # Reaching this stub means the link was not protected
+        raise AssertionError(message)
+    def fail_create(path: str, **kwargs: object) -> None:
+        # Creating an environment would clear the link target
+        raise AssertionError("venv.create must not be called")
+    with monkeypatch.context() as m:
+        # Guard against clearing the target and running pip
+        m.setattr("pydeployment.build.create", fail_create)
+        m.setattr(
+            build,
+            "run_command",
+            lambda cmd, method=None, **kw: fail("pip must not run")
+        )
+        assert build._set_up_venv() == 1
+    # The target and its contents must survive the refusal
+    assert exists(join(d, "artifact.txt"))
+    assert exists(join(d, "pyvenv.cfg"))
+
+
+@mark.order(4)
 def test_build_clean(build: Build) -> None:
     """
     Checks that `_clean` returns `0` when there are no artifacts.
