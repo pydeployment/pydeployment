@@ -1,5 +1,5 @@
 from contextlib import nullcontext as does_not_raise
-from os import access, chmod, symlink, W_OK
+from os import access, chmod, listdir, symlink, W_OK
 from os.path import abspath, exists, basename, join
 from pathlib import Path
 from platform import machine, python_compiler
@@ -1239,6 +1239,51 @@ def test_build_set_up_venv_requirements_without_pin(
 
 
 @mark.order(4)
+def test_build_set_up_venv_warns_without_pin(
+    build: Build,
+    monkeypatch: MonkeyPatch,
+    caplog: LogCaptureFixture
+) -> None:
+    """
+    Checks that `_set_up_venv` warns when PyInstaller is unpinned.
+
+    With `pyi_version` cleared, pip must be asked for bare `pyinstaller`
+    and a warning must report that the latest release will be used.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
+    """
+    # Record the pip invocations that are attempted
+    commands = []
+    def fake_create(path: str, **kwargs: object) -> None:
+        # Skip the real environment creation
+        pass
+    def fake_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Record the pip command without executing it
+        commands.append(cmd)
+        return ""
+    with caplog.at_level("WARNING", logger="PyDeployment"):
+        with monkeypatch.context() as m:
+            # Skip the real venv creation and pip runs
+            m.setattr("pydeployment.build.create", fake_create)
+            m.setattr(build, "run_command", fake_run)
+            # Supply no PyInstaller pin
+            m.setattr(build, "pyi_version", None)
+            assert build._set_up_venv() == 0
+    # The bare package must be installed and the missing pin reported
+    assert commands == [[build.py, "-m", "pip", "install", "pyinstaller"]]
+    assert "without a version pin" in caplog.text
+
+
+@mark.order(4)
 def test_build_set_up_venv_requirements_failure_stops_pyinstaller(
     build: Build,
     tmp_file: TmpFile,
@@ -2328,6 +2373,65 @@ def test_build_run_pyinstaller_name_flag_without_specpath(
     assert "--noconfirm" in commands[0]
     # The renamed spec file must have been moved into `build`
     assert exists(join("build", "custom.spec"))
+
+
+@mark.order(4)
+@mark.parametrize("name_flag", ("-n", "--name"))
+@mark.parametrize(
+    "bad_name", ("", ".", "..", "sub/app", "../escape", "bad\nname")
+)
+def test_build_run_pyinstaller_rejects_invalid_name(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch,
+    caplog: LogCaptureFixture,
+    name_flag: str,
+    bad_name: str
+) -> None:
+    """
+    Checks that `run_pyinstaller` rejects an unsafe `-n`/`--name` value.
+
+    The name becomes the basename of the spec file that is moved into
+    `build`, so an empty value, a dot-only name or a value with a path
+    separator or control character must make the method return `1`. The
+    check runs after PyInstaller itself, so the command may have run,
+    but no file may be moved into `build`.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
+    :param name_flag: Name option spelling under test
+    :type name_flag: str
+    :param bad_name: Invalid PyInstaller name
+    :type bad_name: str
+    """
+    # The `build` directory receives the moved spec if the check fails
+    tmp_file(dir_="build")
+    # A script target and the spec file PyInstaller would generate
+    _, p = tmp_file(path="app.py")
+    # Record the command handed to the stub
+    commands = []
+    with caplog.at_level("ERROR", logger="PyDeployment"):
+        with monkeypatch.context() as m:
+            # Supply only the invalid name option
+            m.setitem(build.config.__dict__, "PYI_ARGS", [name_flag, bad_name])
+            # Skip the real PyInstaller run
+            m.setattr(
+                build,
+                "run_command",
+                lambda cmd, method=None, **kw: commands.append(cmd) or ""
+            )
+            assert build.run_pyinstaller(p) == 1
+    # PyInstaller ran, but no spec may have been moved into `build`
+    assert len(commands) == 1
+    assert listdir("build") == []
+    # The refusal must be logged
+    assert "Invalid PyInstaller name" in caplog.text
 
 
 @mark.order(4)

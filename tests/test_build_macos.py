@@ -1,7 +1,7 @@
 from argparse import Namespace
 from collections.abc import Iterator
 from glob import glob
-from os import mkdir, symlink
+from os import environ, mkdir, symlink
 from os.path import exists, islink, join
 from platform import system
 from shutil import rmtree
@@ -138,7 +138,10 @@ def test_build_macos_spec_mode_args(config: Namespace) -> None:
 
 @mark.order(6)
 @macos
-@mark.skipif(not exists(".env"), reason="Notarization info not found.")
+@mark.skipif(
+    not environ.get("ENV_FILE") or not exists(environ["ENV_FILE"]),
+    reason="Set ENV_FILE to a file holding notarization credentials."
+)
 def test_build_macos_notarize_app(
     build_macos: BuildMacos,
     build_config: BuildConfig,
@@ -147,9 +150,9 @@ def test_build_macos_notarize_app(
     """
     Checks notarization of a signed app bundle.
 
-    Skipped unless a `.env` with notarization credentials is present.
-    The test signs and builds the app, then requires `_notarize_app` to
-    return `0`.
+    Skipped unless an explicitly set ENV_FILE with notarization
+    credentials is present. The test signs and builds the app, then
+    requires `_notarize_app` to return `0`.
 
     :param build_macos: Instance of BuildMacos
     :type build_macos: pydeployment.build.BuildMacos
@@ -1173,6 +1176,64 @@ def test_build_macos_make_app_spec_mode_symlinked_build(
 
 @mark.order(6)
 @macos
+def test_build_macos_make_app_pyinstaller_failure(
+    build_macos: BuildMacos,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that spec-mode `make_app` stops when `run_pyinstaller` fails.
+
+    With `MODE` set to `SPEC` and `run_pyinstaller` stubbed to return
+    `1`, `make_app` must return `1` and leave the rewritten `~.spec`
+    copy beside the source instead of moving it into `build` or
+    packaging the pre-existing `dist` contents.
+
+    :param build_macos: Instance of BuildMacos
+    :type build_macos: pydeployment.build_macos.BuildMacos
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory would receive the rewritten spec
+    mkdir("build")
+    # A pre-existing dist directory must not be packaged
+    mkdir("dist")
+    mkdir(join("dist", "App.app"))
+    # Create the spec target with values `_sub` can rewrite
+    src, spec = tmp_file(dir_="src", path="app.spec")
+    with open(spec, "w", encoding="utf-8") as f:
+        f.write("BUNDLE(exe, version=None, bundle_identifier=None)\n")
+    # Record any packaging attempt
+    calls = []
+    with monkeypatch.context() as m:
+        # Select spec mode against the temporary spec file
+        m.setitem(build_macos.config.__dict__, "MODE", "SPEC")
+        m.setitem(build_macos.config.__dict__, "TARGET", spec)
+        m.setitem(build_macos.config.__dict__, "ID", "com.example.app")
+        m.setitem(build_macos.config.__dict__, "VERSION", "1.2.3")
+        # Stand in for a PyInstaller run that was never started
+        m.setattr(
+            "pydeployment.build.Build.run_pyinstaller",
+            lambda self, target: 1
+        )
+        # Record packaging in case the failure is swallowed
+        m.setattr(
+            build_macos,
+            "_make_app_from_appdir",
+            lambda appdir: calls.append(appdir) or "app.dmg"
+        )
+        assert build_macos.make_app() == 1
+    # Packaging must not run after PyInstaller was skipped
+    assert not calls
+    # The rewritten copy must stay beside the source and never reach `build`
+    assert exists(join(src, "app~.spec"))
+    assert not exists(join("build", "app~.spec"))
+
+
+@mark.order(6)
+@macos
 def test_build_macos_make_app_onefile_error(
     build_macos: BuildMacos,
     tmp_file: TmpFile,
@@ -1259,6 +1320,52 @@ def test_build_macos_make_app_py_mode_adds_signing_args(
 
 @mark.order(6)
 @macos
+def test_build_macos_make_app_py_mode_pyinstaller_failure(
+    build_macos: BuildMacos,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that script-mode `make_app` stops when `run_pyinstaller`
+    fails.
+
+    With `MODE` set to `PY` and `run_pyinstaller` stubbed to return
+    `1`, `make_app` must return `1` without packaging the pre-existing
+    `.app` directory in `dist`.
+
+    :param build_macos: Instance of BuildMacos
+    :type build_macos: pydeployment.build_macos.BuildMacos
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A pre-existing app bundle in dist must not be packaged
+    mkdir("dist")
+    mkdir(join("dist", "App.app"))
+    # Record any packaging attempt
+    calls = []
+    with monkeypatch.context() as m:
+        # Select script mode and skip the signing options
+        m.setitem(build_macos.config.__dict__, "MODE", "PY")
+        # Stand in for a PyInstaller run that was never started
+        m.setattr(
+            "pydeployment.build.Build.run_pyinstaller",
+            lambda self, target: 1
+        )
+        # Record packaging in case the failure is swallowed
+        m.setattr(
+            build_macos,
+            "_make_app_from_appdir",
+            lambda appdir: calls.append(appdir) or "app.dmg"
+        )
+        assert build_macos.make_app() == 1
+    # Packaging must not run after PyInstaller was skipped
+    assert not calls
+
+
+@mark.order(6)
+@macos
 def test_build_macos_make_app(build_macos: BuildMacos) -> None:
     """
     Runs the DMG build end to end.
@@ -1336,3 +1443,45 @@ def test_build_macos_make_arc(build_macos: BuildMacos) -> None:
     build_macos._set_up_venv()
     package = build_macos.make_arc()
     assert exists(package)
+
+
+@mark.order(6)
+@macos
+def test_build_macos_make_arc_pyinstaller_failure(
+    build_macos: BuildMacos,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `make_arc` stops when `run_pyinstaller` fails.
+
+    A file is placed in `dist` while `run_pyinstaller` is stubbed to
+    return `1`; `make_arc` must return `1` without archiving the
+    pre-existing `dist` contents.
+
+    :param build_macos: Instance of BuildMacos
+    :type build_macos: pydeployment.build_macos.BuildMacos
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A pre-existing dist directory must not be packaged
+    tmp_file(dir_="dist", path="app")
+    # Record any packaging attempt
+    calls = []
+    with monkeypatch.context() as m:
+        # Stand in for a PyInstaller run that was never started
+        m.setattr(
+            "pydeployment.build.Build.run_pyinstaller",
+            lambda self, target: 1
+        )
+        # Record packaging in case the failure is swallowed
+        m.setattr(
+            build_macos,
+            "_make_arc_from_appdir",
+            lambda appdir: calls.append(appdir) or "app.tar.xz"
+        )
+        assert build_macos.make_arc() == 1
+    # Packaging must not run after PyInstaller was skipped
+    assert not calls
