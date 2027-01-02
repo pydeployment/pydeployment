@@ -8,6 +8,27 @@ from dotenv import dotenv_values
 from .arg_parser import ArgParser
 from .logger import logger
 
+# Values executed, or that become part of what the produced package
+# executes. `RUNTIME_FILE` is not run during the build but becomes the
+# runtime header of the finished `.AppImage`; `NSIS` is a script that
+# decides what the installer executes; `REQUIREMENTS` can name URLs and
+# VCS sources, so pip runs code from it; `TARGET` is executed as Python
+# by PyInstaller when it is a `.spec` file
+_IMPLICIT_ENV_EXEC_KEYS = (
+    "VENV", "APPIMAGETOOL", "MAKENSIS", "NSIS", "REQUIREMENTS",
+    "RUNTIME_FILE", "Exec", "TryExec", "TARGET"
+)
+# Dropped from an implicit `.env` for reasons other than running a
+# binary: `ENTI` is an entitlements plist handed to `codesign`, so it
+# grants the signed bundle capabilities the user never asked for; `ID`
+# names the desktop file and the bundle identifier; `OUTDIR` chooses
+# where the finished package is written; `NO_CONFIRM` suppresses the
+# prompts guarding the destructive steps. `ICON`, `LICENSE` and
+# `APPDATA` are plain data copied into the package and stay allowed
+_IMPLICIT_ENV_CONTROL_KEYS = (
+    "ENTI", "ID", "NO_CONFIRM", "OUTDIR"
+)
+
 
 class BuildConfig:
     """
@@ -69,10 +90,12 @@ class BuildConfig:
         `TARGET` value is wrapped in a one-element list so the rest of
         the configuration code can always treat targets as a sequence.
 
-        When `ENV_FILE` is unset, keys naming executables or paths are
-        also dropped from the implicit `.env` and a warning is logged
-        for each, so an untrusted file cannot point at arbitrary
-        binaries.
+        When `ENV_FILE` is unset, keys that run code or otherwise steer
+        the build are also dropped from the implicit `.env` and a
+        warning is logged for each. That way, an untrusted file cannot
+        point the build at arbitrary binaries or hand PyInstaller its
+        own target. The dropped keys are the entries of
+        `_IMPLICIT_ENV_EXEC_KEYS` and `_IMPLICIT_ENV_CONTROL_KEYS`.
 
         :return: Filtered variables from the environment file; an empty
             dictionary when the file is missing, empty, or fully
@@ -92,15 +115,11 @@ class BuildConfig:
                 "pass PyInstaller arguments on the command line after '--'"
             )
             config.pop("PYI_ARGS")
-        # Executable paths and launcher keys from an implicit `.env` could
-        # point at arbitrary binaries; accept them only from an explicitly
-        # chosen ENV_FILE or from the command line
+        # An implicit `.env` is not trusted for values that run code or
+        # otherwise steer the build; accept them only from an explicit
+        # ENV_FILE or the command line
         if not BuildConfig._is_set("ENV_FILE", dict(environ)):
-            unsafe = (
-                "VENV", "APPIMAGETOOL", "MAKENSIS", "NSIS", "ENTI",
-                "REQUIREMENTS", "Exec", "TryExec", "NO_CONFIRM", "ID",
-                "OUTDIR", "RUNTIME_FILE"
-            )
+            unsafe = _IMPLICIT_ENV_EXEC_KEYS + _IMPLICIT_ENV_CONTROL_KEYS
             for key in list(config):
                 parts = key.split("_", 1)
                 base = parts[1] if parts[0] in (

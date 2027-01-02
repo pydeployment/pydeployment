@@ -145,10 +145,10 @@ def test_build_config_implicit_env_drops_unsafe_keys(
     implicit `.env`.
 
     When `ENV_FILE` is unset, the `.env` in the working directory is
-    not trusted to point at arbitrary binaries. So `VENV` and keys
-    whose platform-stripped name is one of the unsafe keys (`Exec`,
-    `TryExec`, `APPIMAGETOOL`, `MAKENSIS`) must be removed, while
-    unrelated values must be kept.
+    not trusted to point at arbitrary binaries or to name the build
+    target. So `VENV`, `TARGET`, and keys whose platform-stripped name
+    is one of the unsafe keys (`Exec`, `TryExec`, `APPIMAGETOOL`,
+    `MAKENSIS`) must be removed, while unrelated values must be kept.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
@@ -168,6 +168,7 @@ def test_build_config_implicit_env_drops_unsafe_keys(
             "LINUX_MAKENSIS=evil-makensis\n"
             "Exec=evil-exec\n"
             "TryExec=evil-try\n"
+            "TARGET=evil.spec\n"
             "LINUX_NAME=App\n"
         )
     with monkeypatch.context() as m:
@@ -175,11 +176,12 @@ def test_build_config_implicit_env_drops_unsafe_keys(
         m.delenv("ENV_FILE", raising=False)
         m.chdir(d)
         config = build_config._get_config_from_env()
-    # Unsafe executable paths must be dropped
-    for key in ("VENV", "LINUX_MAKENSIS", "Exec", "TryExec"):
+    # Unsafe executable paths must be dropped; `TARGET` belongs here
+    # because a `.spec` target is executed by PyInstaller as Python
+    for key in ("VENV", "LINUX_MAKENSIS", "Exec", "TryExec", "TARGET"):
         assert key not in config
     # Each dropped key must be announced, naming the implicit file
-    for key in ("VENV", "LINUX_MAKENSIS", "Exec", "TryExec"):
+    for key in ("VENV", "LINUX_MAKENSIS", "Exec", "TryExec", "TARGET"):
         assert any(
             key in record.getMessage() and ".env" in record.getMessage()
             for record in caplog.records
@@ -717,9 +719,9 @@ def test_build_config_env_target_through_get_config(
     """
     Checks that an environment-file target survives `get_config`.
 
-    With `TARGET=app.py` in the env file and no positional target on the
-    command line, the empty argparse `TARGET` list must not erase the
-    env value, and the defaults must be derived from `app.py`.
+    With `TARGET=app.py` in the env file and no positional target on
+    the command line, the empty argparse `TARGET` list must not erase
+    the env value, and the defaults must be derived from `app.py`.
 
     :param build_config: Instance of BuildConfig for the system OS
     :type build_config: pydeployment.build_config.BuildConfig
@@ -743,3 +745,42 @@ def test_build_config_env_target_through_get_config(
     assert config.TARGET == "app.py"
     assert config.MODE == "PY"
     assert config.FILENAME == "app"
+
+
+@mark.order(3)
+def test_build_config_implicit_env_target_refused(
+    build_config: BuildConfig,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that an implicit `.env` cannot supply the build target.
+
+    With `ENV_FILE` unset, a `.env` in the working directory that sets
+    `TARGET` to a spec file must have that key dropped, so `get_config`
+    reports a missing target through `_handle_target` rather than
+    executing the file. Validation is skipped so the failure comes from
+    the dropped target and not from the absent file on disk; setting
+    `ENV_FILE` explicitly must still allow the same value, as
+    `test_build_config_env_target_through_get_config` covers.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # An implicit `.env` naming a spec target and no command-line
+    # target
+    d = tmp_file(dir_="env")[0]
+    with open(f"{d}/.env", "w", encoding="utf-8") as f:
+        f.write("TARGET=evil.spec\n")
+    with monkeypatch.context() as m:
+        # Load from the working directory with no ENV_FILE and no argv
+        m.delenv("ENV_FILE", raising=False)
+        m.setattr("pydeployment.build_config.argv", ["pydeploy"])
+        m.chdir(d)
+        result = build_config.get_config(skip_validation=True)
+    # The target must have been dropped, leaving nothing to build
+    assert result == 1
