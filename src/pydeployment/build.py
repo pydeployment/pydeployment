@@ -1,7 +1,7 @@
 from argparse import Namespace
 from collections.abc import Callable
 from importlib.resources import files
-from os import access, chmod, makedirs, W_OK, X_OK
+from os import access, chmod, makedirs, stat, walk, W_OK, X_OK
 from os.path import abspath, basename, exists, isfile, islink, join
 from pathlib import Path
 from platform import machine
@@ -511,9 +511,10 @@ class Build:
         recurring problem on Windows) before the tree is deleted with
         `rmtree`, and each removal is logged at debug level.
 
-        A symlinked `build` or `dist` is refused and `1` is returned,
-        and symlinks inside the tree are skipped by the permission
-        fixup.
+        A symlinked `build` or `dist` is refused and `1` is returned.
+        Symlinks inside the tree are skipped by the permission fixup,
+        and symlinked directories are not descended into, so the fixup
+        cannot add the write bit to files outside the tree.
 
         :return: Return code
         :rtype: int
@@ -534,12 +535,17 @@ class Build:
                 )
                 return 1
             # Address potential access permission error on Windows
-            for file in Path(build_dir).rglob("*"):
-                if file.is_symlink():
-                    continue
-                if not access(file, W_OK):
-                    # Preserve the existing bits, only add owner write
-                    chmod(file, file.stat().st_mode | S_IWUSR)
+            # `os.walk` with `followlinks=False` never descends through a
+            # symlinked directory, so only entries inside the tree can be
+            # chmod'ed; `rmtree` itself removes links without following them
+            for root, dirs, files_ in walk(build_dir, followlinks=False):
+                for name in dirs + files_:
+                    file = join(root, name)
+                    if islink(file):
+                        continue
+                    if not access(file, W_OK):
+                        # Preserve the existing bits, only add owner write
+                        chmod(file, stat(file).st_mode | S_IWUSR)
             rmtree(build_dir)
             self.logger.debug(f"Deleted {build_dir}")
         self.logger.debug("Build artifacts deleted")

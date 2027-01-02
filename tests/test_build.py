@@ -1,5 +1,5 @@
 from contextlib import nullcontext as does_not_raise
-from os import chmod, symlink
+from os import access, chmod, symlink, W_OK
 from os.path import abspath, exists, basename, join
 from pathlib import Path
 from platform import machine, python_compiler
@@ -1500,6 +1500,38 @@ def test_build_clean_skips_symlink_inside_build(
     # The directory and the link must be gone, the target must survive
     assert not exists("build")
     assert exists(target)
+
+
+@mark.order(4)
+def test_build_clean_skips_symlinked_directory(
+    build: Build,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_clean` does not chmod through a symlinked directory.
+
+    A directory outside the build tree holds a read-only file and is
+    linked from inside `build`; the link must be skipped by the
+    permission fixup, the `build` directory must be removed, and the
+    target file must keep its read-only mode.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    """
+    # A read-only file in a directory outside the build tree
+    target_dir, target = tmp_file(dir_="real", path="ro.txt")
+    chmod(target, 0o444)
+    # A build directory holding a link to that directory
+    d, _ = tmp_file(dir_="build", path="artifact.txt")
+    symlink(target_dir, join(d, "linkdir"))
+    assert build._clean() == 0
+    # The directory and the link must be gone, the target must survive
+    # with its read-only mode intact, so the fixup did not follow it
+    assert not exists("build")
+    assert exists(target)
+    assert not access(target, W_OK)
 
 
 @mark.order(4)
