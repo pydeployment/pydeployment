@@ -888,3 +888,48 @@ def test_build_config_env_boolean_warns(
         "maybe" in record.getMessage()
         for record in caplog.records
     )
+
+
+@mark.order(3)
+def test_build_config_env_boolean_without_value(
+    build_config: BuildConfig,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch,
+    caplog: LogCaptureFixture
+) -> None:
+    """
+    Checks that a boolean key with no value is left untouched.
+
+    `dotenv_values` returns `None` for a key written without `=` or a
+    value, so the boolean coercion must skip it instead of treating it
+    as a string. The key must keep its `None` value and no
+    "Unrecognized boolean" warning may be logged, since there is no
+    raw value to report.
+
+    :param build_config: Instance of BuildConfig
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
+    """
+    # Write a boolean flag with no value and one real string value
+    d, _ = tmp_file(dir_="env", path=".env")
+    env_file = f"{d}/.env"
+    with open(env_file, "w", encoding="utf-8") as f:
+        f.write("NO_CONFIRM\nNO_CLEAN=true\n")
+    with monkeypatch.context() as m:
+        # Point the loader at the explicit environment file
+        m.setenv("ENV_FILE", env_file)
+        with caplog.at_level("WARNING", logger="PyDeployment"):
+            config = build_config._get_config_from_env()
+    # A valueless key must stay `None` rather than become a boolean
+    assert config["NO_CONFIRM"] is None
+    # The following string value must still be coerced
+    assert config["NO_CLEAN"] is True
+    # No boolean warning may mention the valueless key
+    assert not any(
+        "NO_CONFIRM" in record.getMessage() for record in caplog.records
+    )

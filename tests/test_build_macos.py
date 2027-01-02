@@ -1,8 +1,8 @@
 from argparse import Namespace
 from collections.abc import Iterator
 from glob import glob
-from os import mkdir
-from os.path import exists, join
+from os import mkdir, symlink
+from os.path import exists, islink, join
 from platform import system
 from shutil import rmtree
 from subprocess import CalledProcessError
@@ -1065,6 +1065,56 @@ def test_build_macos_make_app_spec_mode_codesign(
     assert "bundle_identifier='com.example.app'" in contents
     # The .app directory from `dist` must have been packaged
     assert packaged == [join("dist", "App.app")]
+
+
+@mark.order(6)
+@macos
+def test_build_macos_make_app_spec_mode_symlink_refused(
+    build_macos: BuildMacos,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that spec-mode `make_app` refuses a symlinked spec copy.
+
+    When a symlink already sits at the rewritten `<name>~.spec` path,
+    `make_app` must return `1` before copying, so the original spec
+    cannot be overwritten through the link, and PyInstaller must not
+    run. The link must still point at the spec and the spec contents
+    must be unchanged afterward.
+
+    :param build_macos: Instance of BuildMacos
+    :type build_macos: pydeployment.build_macos.BuildMacos
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # Create the spec target and a pre-existing symlink at the copy path
+    src, spec = tmp_file(dir_="src", path="app.spec")
+    with open(spec, "w", encoding="utf-8") as f:
+        f.write("BUNDLE(exe, version=None)\n")
+    build_spec = join(src, "app~.spec")
+    symlink(spec, build_spec)
+    # Record PyInstaller commands the stub receives
+    commands = []
+    def fake_run(cmd: list[str], **kwargs: object) -> Iterator[str]:
+        # Record the command without executing it
+        commands.append(cmd)
+        return iter(())
+    with monkeypatch.context() as m:
+        # Select spec mode against the temporary spec file
+        m.setitem(build_macos.config.__dict__, "MODE", "SPEC")
+        m.setitem(build_macos.config.__dict__, "TARGET", spec)
+        # Skip the real PyInstaller run
+        m.setattr("pydeployment.build.run_command", fake_run)
+        assert build_macos.make_app() == 1
+    # PyInstaller must not have been reached
+    assert not commands
+    # The link must still point at the spec, whose contents are untouched
+    assert islink(build_spec)
+    with open(spec, encoding="utf-8") as f:
+        assert f.read() == "BUNDLE(exe, version=None)\n"
 
 
 @mark.order(6)
