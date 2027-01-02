@@ -143,10 +143,30 @@ def redact_command(cmd: list) -> list[str]:
                 redacted[i + 1] = "***"
                 masked.add(i + 1)
         else:
-            # -Psecret
-            for short_flag in SHORT_FLAGS:
-                if arg.startswith(short_flag) and len(arg) > len(short_flag):
-                    redacted[i] = f"{short_flag}***"
+            # argparse accepts clustered short options (`-yPsecret`,
+            # `-yP secret`): each character is an option, and the first
+            # one taking a value gets the rest of the token or the next
+            # argument. Walk the cluster so a sensitive short flag is
+            # found even when it is not the first character
+            if (
+                    arg.startswith("-") and not arg.startswith("--") and
+                    len(arg) > 2
+            ):
+                for pos in range(1, len(arg)):
+                    flag = f"-{arg[pos]}"
+                    if flag not in SHORT_FLAGS:
+                        continue
+                    if pos == len(arg) - 1:
+                        # `-yP secret`: the value is the next argument
+                        if i + 1 < len(args):
+                            redacted[i + 1] = "***"
+                            masked.add(i + 1)
+                    else:
+                        # `-yPsecret`: the rest of the token is the value
+                        redacted[i] = f"{arg[:pos + 1]}***"
+                    # The first sensitive short flag consumes the rest of
+                    # the token (or the next argument); later characters
+                    # are part of that value and must not be re-read as flags
                     break
     return redacted
 
