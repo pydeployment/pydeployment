@@ -398,9 +398,9 @@ def test_build_config_validate_target_rejects_directory(
 @mark.parametrize(
     "target,pyi_args,output",
     (
-            (["a", "b", "c"], [], ("a", ["b", "c"])),
-            (["a"], [], ("a", [])),
-            (["a", "b"], ["--onefile"], ("a", ["b", "--onefile"]))
+        (["a", "b", "c"], [], ("a", ["b", "c"])),
+        (["a"], [], ("a", [])),
+        (["a", "b"], ["--onefile"], ("a", ["b", "--onefile"]))
     )
 )
 def test_build_config_handle_target(
