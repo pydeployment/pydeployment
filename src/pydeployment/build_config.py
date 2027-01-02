@@ -23,10 +23,12 @@ _IMPLICIT_ENV_EXEC_KEYS = (
 # grants the signed bundle capabilities the user never asked for; `ID`
 # names the desktop file and the bundle identifier; `OUTDIR` chooses
 # where the finished package is written; `NO_CONFIRM` suppresses the
-# prompts guarding the destructive steps. `ICON`, `LICENSE` and
+# prompts guarding the destructive steps; `LOG` is dropped as well:
+# `WARNING` or `ERROR` makes `Build.run` skip the "Confirm build"
+# prompt, the same guard `NO_CONFIRM` protects; `ICON`, `LICENSE` and
 # `APPDATA` are plain data copied into the package and stay allowed
 _IMPLICIT_ENV_CONTROL_KEYS = (
-    "ENTI", "ID", "NO_CONFIRM", "OUTDIR"
+    "ENTI", "ID", "LOG", "NO_CONFIRM", "OUTDIR"
 )
 
 

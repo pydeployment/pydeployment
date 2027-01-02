@@ -284,6 +284,12 @@ class Build:
                         )
                         break
             generated_spec = f"{basename_py}.spec"
+            if islink("build"):
+                self.logger.error(
+                    "Refusing to move the generated spec into a "
+                    "symlinked directory: build"
+                )
+                return 1
             move(generated_spec, "build")
         self.logger.debug("Finished running PyInstaller")
         return 0
@@ -478,6 +484,17 @@ class Build:
             "needs them (for example PyGObject), set VENV to use and "
             "manage your own environment"
         )
+        if (
+            exists(self.venv) and
+            not exists(join(self.venv, "pyvenv.cfg")) and
+            any(Path(self.venv).iterdir())
+        ):
+            self.logger.error(
+                "Refusing to clear non-empty directory that is not a "
+                f"virtual environment: {self.venv}; remove it or choose "
+                "another VENV"
+            )
+            return 1
         create(
             self.venv,
             system_site_packages=False,
@@ -569,6 +586,10 @@ class Build:
         self.logger.debug(f"Moving {package} to {self.config.OUTDIR}")
         path = join(self.config.OUTDIR, basename(package))
         makedirs(self.config.OUTDIR, exist_ok=True)
+        if exists(path):
+            self.logger.warning(
+                f"Overwriting existing file in output directory: {path}"
+            )
         try:
             move(package, path)
         except ShutilError as e:

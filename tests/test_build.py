@@ -1365,6 +1365,51 @@ def test_build_set_up_venv_create_options(
 
 
 @mark.order(4)
+def test_build_set_up_venv_refuses_non_venv_directory(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_set_up_venv` refuses to clear a non-empty directory
+    that is not a virtual environment.
+
+    The environment path is pointed at a directory holding a regular
+    file and no `pyvenv.cfg`; `_set_up_venv` must return `1` without
+    creating an environment or running any pip command, so data in a
+    user directory is not deleted.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A non-empty directory that was never a virtual environment
+    d, _ = tmp_file(dir_="not-a-venv", path="artifact.txt")
+    build.venv = d
+    # Any creation or pip command means the guard is missing
+    def fail(message: str) -> object:
+        # Reaching this stub means the directory was not protected
+        raise AssertionError(message)
+    def fail_create(path: str, **kwargs: object) -> None:
+        # Creating an environment would clear the directory
+        raise AssertionError("venv.create must not be called")
+    with monkeypatch.context() as m:
+        # Guard against clearing the directory and running pip
+        m.setattr("pydeployment.build.create", fail_create)
+        m.setattr(
+            build,
+            "run_command",
+            lambda cmd, method=None, **kw: fail("pip must not run")
+        )
+        assert build._set_up_venv() == 1
+    # The directory and its contents must survive the refusal
+    assert exists(join(d, "artifact.txt"))
+
+
+@mark.order(4)
 def test_build_clean(build: Build) -> None:
     """
     Checks that `_clean` returns `0` when there are no artifacts.
@@ -1557,6 +1602,42 @@ def test_build_move_app(build: Build, tmp_file: TmpFile) -> None:
     _, q = tmp_file(dir_="pkg", path="pkg.bin")
     assert build._move_app(q) == 0
     assert exists(join(build.config.OUTDIR, basename(q)))
+
+
+@mark.order(4)
+def test_build_move_app_warns_when_overwriting(
+    build: Build,
+    tmp_file: TmpFile,
+    caplog: LogCaptureFixture
+) -> None:
+    """
+    Checks that `_move_app` warns when a package already exists in the
+    output directory.
+
+    A file with the same base name as the package is placed in
+    `OUTDIR` beforehand; the move must still succeed, return `0`,
+    replace the old file and log a warning naming the overwritten path.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
+    """
+    # An existing output file with the same name as the package
+    out = tmp_file(dir_="out")[0]
+    with open(join(out, "pkg.bin"), "w", encoding="utf-8") as f:
+        f.write("old")
+    # The package to move shares that base name
+    _, p = tmp_file(dir_="pkg", path="pkg.bin")
+    build.config.OUTDIR = out
+    with caplog.at_level("WARNING", logger="PyDeployment"):
+        assert build._move_app(p) == 0
+    # Overwrite must be reported and the old file replaced
+    assert "Overwriting existing file" in caplog.text
+    assert exists(join(out, "pkg.bin"))
+    assert not exists(p)
 
 
 @mark.order(4)
@@ -2308,6 +2389,50 @@ def test_build_run_pyinstaller_missing_generated_spec(
         m.setattr(build, "run_command", lambda cmd, method=None, **kw: "")
         with raises(FileNotFoundError):
             build.run_pyinstaller(p)
+
+
+@mark.order(4)
+def test_build_run_pyinstaller_refuses_symlinked_build(
+    build: Build,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch,
+    caplog: LogCaptureFixture
+) -> None:
+    """
+    Checks that `run_pyinstaller` refuses to move the generated spec
+    into a symlinked `build` directory.
+
+    A real directory outside the build tree is linked to as `build`
+    and the spec file PyInstaller would generate is staged in the
+    working directory; `run_pyinstaller` must return `1`, leave the
+    spec file where it is, and not place it in the link target.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
+    """
+    # A real directory outside the build tree that `build` links to
+    target = tmp_file(dir_="real", path="artifact.txt")[0]
+    symlink(target, "build")
+    # A script target and the spec file PyInstaller would generate
+    _, p = tmp_file(path="app.py")
+    with open("app.spec", "w", encoding="utf-8") as f:
+        f.write("")
+    with caplog.at_level("ERROR", logger="PyDeployment"):
+        with monkeypatch.context() as m:
+            # Report a successful PyInstaller run without executing it
+            m.setattr(build, "run_command", lambda cmd, method=None, **kw: "")
+            assert build.run_pyinstaller(p) == 1
+    # The spec must stay beside the source and never reach the target
+    assert exists("app.spec")
+    assert not exists(join(target, "app.spec"))
+    # The refusal must be logged
+    assert "symlinked directory" in caplog.text
 
 
 @mark.order(4)
