@@ -107,15 +107,18 @@ class BuildConfig:
         else:
             env_file = ".env"
         config: dict = dotenv_values(env_file)
-        # A single pass over the keys: `PYI_ARGS` is never accepted from
-        # an environment file (the platform override would turn the list
-        # into a plain string), while the code-steering keys are only
-        # accepted from an explicit ENV_FILE. Both checks match the
-        # platform-prefixed forms (LINUX_PYI_ARGS, ...) via `base`
         explicit = BuildConfig._is_set("ENV_FILE", dict(environ))
         unsafe = set(
             _IMPLICIT_ENV_EXEC_KEYS + _IMPLICIT_ENV_CONTROL_KEYS
         )
+        # Boolean flags whose environment-file values must be real booleans
+        booleans = ("NO_CONFIRM", "NO_CLEAN", "ARCHIVE")
+        # A single pass over the keys: `PYI_ARGS` is never accepted from
+        # an environment file (the platform override would turn the list
+        # into a plain string), the code-steering keys are only accepted
+        # from an explicit ENV_FILE, and boolean flags are coerced. All
+        # three checks match the platform-prefixed forms
+        # (LINUX_NO_CONFIRM, ...) via `base`
         for key in list(config):
             parts = key.split("_", 1)
             base = parts[1] if parts[0] in (
@@ -135,23 +138,26 @@ class BuildConfig:
                     "this option on the command line"
                 )
                 config.pop(key)
-        # `dotenv_values` returns every value as a string, so "False",
-        # "0" or "no" would all be truthy in `Build.run` and silently
-        # skip the confirmation prompts or invert NO_CLEAN/ARCHIVE.
-        # Coerce the boolean flags here, before the argv merge, so the
-        # rest of the code always sees real booleans
-        for key in ("NO_CONFIRM", "NO_CLEAN", "ARCHIVE"):
-            raw = config.get(key)
-            if isinstance(raw, str):
-                value = raw.strip().lower()
-                config[key] = value in ("1", "true", "yes", "y")
-                if value not in (
-                        "0", "false", "no", "n", "1", "true", "yes", "y"
-                ):
-                    self.logger.warning(
-                        f"Unrecognized boolean for {key}: {raw!r}; "
-                        f"treating as {config[key]}"
-                    )
+            elif base in booleans:
+                # `dotenv_values` returns every value as a string, so
+                # "False", "0" or "no" would all be truthy in
+                # `Build.run` and silently skip the confirmation
+                # prompts or invert NO_CLEAN/ARCHIVE. Coerce here,
+                # before the argv merge, so the rest of the code always
+                # sees real booleans; prefixed keys are coerced too
+                # because `override_platform_vars` later copies them
+                # onto the generic names
+                raw = config[key]
+                if isinstance(raw, str):
+                    value = raw.strip().lower()
+                    config[key] = value in ("1", "true", "yes", "y")
+                    if value not in (
+                            "0", "false", "no", "n", "1", "true", "yes", "y"
+                    ):
+                        self.logger.warning(
+                            f"Unrecognized boolean for {key}: {raw!r}; "
+                            f"treating as {config[key]}"
+                        )
         # Coerce target to a single-item list
         if (
             BuildConfig._is_set("TARGET", config) and
