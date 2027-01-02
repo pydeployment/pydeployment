@@ -595,6 +595,49 @@ def test_build_windows_make_app_empty_dist(
 
 @mark.order(7)
 @windows
+def test_build_windows_make_app_pyinstaller_failure(
+    build_windows: BuildWindows,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `make_app` stops when `run_pyinstaller` fails.
+
+    A file is placed in `dist` while `run_pyinstaller` is stubbed to
+    return `1`, as it does when the target is refused or the `build`
+    directory is a symlink; `make_app` must return `1` without
+    packaging the pre-existing `dist` contents.
+
+    :param build_windows: Instance of BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A pre-existing dist directory must not be packaged
+    tmp_file(dir_="dist", path="app.exe")
+    # Record any packaging attempt
+    calls = []
+    with monkeypatch.context() as m:
+        # Stand in for a PyInstaller run that was never started
+        m.setattr(
+            "pydeployment.build.Build.run_pyinstaller",
+            lambda self, target: 1
+        )
+        # Record packaging in case the failure is swallowed
+        m.setattr(
+            build_windows,
+            "_make_app_from_appdir",
+            lambda appdir: calls.append(appdir) or "setup.exe"
+        )
+        assert build_windows.make_app() == 1
+    # Packaging must not run after PyInstaller was skipped
+    assert not calls
+
+
+@mark.order(7)
+@windows
 def test_build_windows_make_arc_from_appdir_license(
     build_windows: BuildWindows,
     tmp_file: TmpFile
@@ -635,3 +678,45 @@ def test_build_windows_make_arc(build_windows: BuildWindows) -> None:
     build_windows._set_up_venv()
     package = build_windows.make_arc()
     assert exists(package)
+
+
+@mark.order(7)
+@windows
+def test_build_windows_make_arc_pyinstaller_failure(
+    build_windows: BuildWindows,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `make_arc` stops when `run_pyinstaller` fails.
+
+    A file is placed in `dist` while `run_pyinstaller` is stubbed to
+    return `1`; `make_arc` must return `1` without archiving the
+    pre-existing `dist` contents.
+
+    :param build_windows: Instance of BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A pre-existing dist directory must not be packaged
+    tmp_file(dir_="dist", path="app.exe")
+    # Record any packaging attempt
+    calls = []
+    with monkeypatch.context() as m:
+        # Stand in for a PyInstaller run that was never started
+        m.setattr(
+            "pydeployment.build.Build.run_pyinstaller",
+            lambda self, target: 1
+        )
+        # Record packaging in case the failure is swallowed
+        m.setattr(
+            build_windows,
+            "_make_arc_from_appdir",
+            lambda appdir: calls.append(appdir) or "setup.zip"
+        )
+        assert build_windows.make_arc() == 1
+    # Packaging must not run after PyInstaller was skipped
+    assert not calls

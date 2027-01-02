@@ -593,6 +593,49 @@ def test_build_linux_make_app_empty_dist(
 
 @mark.order(5)
 @linux
+def test_build_linux_make_app_pyinstaller_failure(
+    build_linux: BuildLinux,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `make_app` stops when `run_pyinstaller` fails.
+
+    A file is placed in `dist` while `run_pyinstaller` is stubbed to
+    return `1`, as it does when the target is refused or the `build`
+    directory is a symlink; `make_app` must return `1` without
+    packaging the pre-existing `dist` contents.
+
+    :param build_linux: Instance of BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A pre-existing dist directory must not be packaged
+    tmp_file(dir_="dist", path="app")
+    # Record any packaging attempt
+    calls = []
+    with monkeypatch.context() as m:
+        # Stand in for a PyInstaller run that was never started
+        m.setattr(
+            "pydeployment.build.Build.run_pyinstaller",
+            lambda self, target: 1
+        )
+        # Record packaging in case the failure is swallowed
+        m.setattr(
+            build_linux,
+            "_make_app_from_appdir",
+            lambda appdir: calls.append(appdir) or "app.AppImage"
+        )
+        assert build_linux.make_app() == 1
+    # Packaging must not run after PyInstaller was skipped
+    assert not calls
+
+
+@mark.order(5)
+@linux
 def test_build_linux_make_arc_from_appdir_license(
     build_linux: BuildLinux,
     tmp_file: TmpFile
@@ -632,3 +675,45 @@ def test_build_linux_make_arc(build_linux: BuildLinux) -> None:
     build_linux._set_up_venv()
     package = build_linux.make_arc()
     assert exists(package)
+
+
+@mark.order(5)
+@linux
+def test_build_linux_make_arc_pyinstaller_failure(
+    build_linux: BuildLinux,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `make_arc` stops when `run_pyinstaller` fails.
+
+    A file is placed in `dist` while `run_pyinstaller` is stubbed to
+    return `1`; `make_arc` must return `1` without archiving the
+    pre-existing `dist` contents.
+
+    :param build_linux: Instance of BuildLinux
+    :type build_linux: pydeployment.build_linux.BuildLinux
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # A pre-existing dist directory must not be packaged
+    tmp_file(dir_="dist", path="app")
+    # Record any packaging attempt
+    calls = []
+    with monkeypatch.context() as m:
+        # Stand in for a PyInstaller run that was never started
+        m.setattr(
+            "pydeployment.build.Build.run_pyinstaller",
+            lambda self, target: 1
+        )
+        # Record packaging in case the failure is swallowed
+        m.setattr(
+            build_linux,
+            "_make_arc_from_appdir",
+            lambda appdir: calls.append(appdir) or "app.tar.xz"
+        )
+        assert build_linux.make_arc() == 1
+    # Packaging must not run after PyInstaller was skipped
+    assert not calls
