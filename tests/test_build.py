@@ -693,6 +693,76 @@ def test_build_validate_pyi_version(
 
 
 @mark.order(4)
+@mark.parametrize("key", ("FILENAME", "VERSION", "ID"))
+@mark.parametrize(
+    "value",
+    (
+        ".",
+        "..",
+        "../escape",
+        "sub/name",
+        "back\\slash",
+        "line\nbreak"
+    )
+)
+def test_build_validate_paths_rejects_unsafe_name(
+    build: Build,
+    caplog: LogCaptureFixture,
+    key: str,
+    value: str
+) -> None:
+    """
+    Checks that `_validate_paths` rejects an unsafe package name.
+
+    `FILENAME`, `VERSION`, and `ID` become parts of package, archive,
+    image, and desktop file names, so each key is set in turn to a
+    value that is a dot-only name, contains a path separator, or
+    contains a control character. The method must return `1` and name
+    the offending key and value in the error log.
+
+    An empty value is not part of this test, because `is_set` treats
+    empty strings as unset and `_handle_defaults` supplies the
+    fallback instead.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
+    :param key: Configuration key under test
+    :type key: str
+    :param value: Unsafe value placed at the key
+    :type value: str
+    """
+    # Point the key at a value that must not survive validation
+    setattr(build.config, key, value)
+    with caplog.at_level("ERROR", logger="PyDeployment"):
+        assert build._validate_paths() == 1
+    # The error must name the key and the rejected value
+    assert key in caplog.text
+    assert repr(value) in caplog.text
+
+
+@mark.order(4)
+def test_build_validate_paths_accepts_safe_names(build: Build) -> None:
+    """
+    Checks that `_validate_paths` accepts ordinary names.
+
+    `FILENAME`, `VERSION`, and `ID` are set to plain, file-name-safe
+    values, including a dotted reverse-DNS identifier; the method must
+    return `0` so a normal configuration is not blocked by the
+    unsafe-name check.
+
+    :param build: Instance of Build
+    :type build: pydeployment.build.Build
+    """
+    # Ordinary values for every key checked by the unsafe-name loop
+    build.config.FILENAME = "app"
+    build.config.VERSION = "1.2.3"
+    build.config.ID = "com.example.app"
+    assert build._validate_paths() == 0
+
+
+@mark.order(4)
 def test_build_format_options(build: Build) -> None:
     """
     Checks the shape of the rendered build summary.
