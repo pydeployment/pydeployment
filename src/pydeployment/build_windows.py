@@ -1,6 +1,6 @@
 from argparse import Namespace
 from glob import glob
-from os.path import abspath, basename, isdir, join
+from os.path import abspath, basename, isdir, islink, join
 from shutil import copy, make_archive, move
 
 from .build import Build
@@ -86,6 +86,17 @@ class BuildWindows(Build):
         :rtype: str | int
         """
         self.logger.info(f"Packaging app: {basename(appdir)}")
+        # A leftover `build` tree (`--no-clean`) may contain symlinks;
+        # refuse to write the NSIS inputs through them
+        if islink("build") or any(
+            islink(join("build", name)) for name in (
+                "build.nsi", basename(self.config.ICON), "LICENSE.txt"
+            )
+        ):
+            self.logger.error(
+                "Refusing to write build files through a symlink in build/"
+            )
+            return 1
         self.logger.debug(f"Copying build files")
         # Copy NSI template file
         nsis = join("build", "build.nsi")

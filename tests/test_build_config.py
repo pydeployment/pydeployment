@@ -784,3 +784,107 @@ def test_build_config_implicit_env_target_refused(
         result = build_config.get_config(skip_validation=True)
     # The target must have been dropped, leaving nothing to build
     assert result == 1
+
+
+@mark.order(3)
+@mark.parametrize(
+    "raw,expected",
+    (
+        ("true", True),
+        ("yes", True),
+        ("1", True),
+        ("false", False),
+        ("no", False),
+        ("0", False),
+        ("False", False),
+        (" TRUE ", True)
+    )
+)
+def test_build_config_env_booleans_coerced(
+    build_config: BuildConfig,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch,
+    raw: str,
+    expected: bool
+) -> None:
+    """
+    Checks that boolean flags read from an environment file become
+    real booleans.
+
+    `dotenv_values` returns every value as a string, so an explicit
+    `ENV_FILE` setting `NO_CONFIRM=false` must not leave the truthy
+    string `"false"` in the configuration. Each of `NO_CONFIRM`,
+    `NO_CLEAN`, and `ARCHIVE` is set to the same raw string, and every
+    value must be coerced to the expected boolean, with surrounding
+    whitespace and casing tolerated.
+
+    :param build_config: Instance of BuildConfig
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param raw: Raw string written to the environment file
+    :type raw: str
+    :param expected: Boolean the raw string must coerce to
+    :type expected: bool
+    """
+    # Write all three boolean flags with the same raw value
+    d, _ = tmp_file(dir_="env", path=".env")
+    env_file = f"{d}/.env"
+    with open(env_file, "w", encoding="utf-8") as f:
+        f.write(f"NO_CONFIRM={raw}\nNO_CLEAN={raw}\nARCHIVE={raw}\n")
+    with monkeypatch.context() as m:
+        # Point the loader at the explicit environment file
+        m.setenv("ENV_FILE", env_file)
+        config = build_config._get_config_from_env()
+    # Every flag must hold the coerced boolean, not the raw string
+    assert config["NO_CONFIRM"] is expected
+    assert config["NO_CLEAN"] is expected
+    assert config["ARCHIVE"] is expected
+
+
+@mark.order(3)
+def test_build_config_env_boolean_warns(
+    build_config: BuildConfig,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch,
+    caplog: LogCaptureFixture
+) -> None:
+    """
+    Checks that an unrecognized boolean value is warned about.
+
+    An explicit `ENV_FILE` sets `NO_CONFIRM` to a string that matches
+    none of the recognized spellings. The value must coerce to
+    `False`, because an unknown word must never act as an affirmative
+    answer to a prompt guarding destructive steps. A warning naming
+    the key and the raw value must also be logged. This lets the
+    developer learn why the flag behaved unexpectedly.
+
+    :param build_config: Instance of BuildConfig
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    :param caplog: Log capture fixture
+    :type caplog: _pytest.logging.LogCaptureFixture
+    """
+    # Write a value no recognized spelling matches
+    d, _ = tmp_file(dir_="env", path=".env")
+    env_file = f"{d}/.env"
+    with open(env_file, "w", encoding="utf-8") as f:
+        f.write("NO_CONFIRM=maybe\n")
+    with monkeypatch.context() as m:
+        # Point the loader at the explicit environment file
+        m.setenv("ENV_FILE", env_file)
+        with caplog.at_level("WARNING", logger="PyDeployment"):
+            config = build_config._get_config_from_env()
+    # An unknown word counts as a decline and must be reported
+    assert config["NO_CONFIRM"] is False
+    assert any(
+        record.levelname == "WARNING" and
+        "Unrecognized boolean for NO_CONFIRM" in record.getMessage() and
+        "maybe" in record.getMessage()
+        for record in caplog.records
+    )

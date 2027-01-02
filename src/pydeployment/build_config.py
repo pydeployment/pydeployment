@@ -107,31 +107,51 @@ class BuildConfig:
         else:
             env_file = ".env"
         config: dict = dotenv_values(env_file)
-        # Remove `PYI_ARGS` if it exists; This option is not supported to
-        # avoid needing to parse a string for arguments
-        if "PYI_ARGS" in config:
-            self.logger.warning(
-                f"Ignoring PYI_ARGS from environment file '{env_file}'; "
-                "pass PyInstaller arguments on the command line after '--'"
-            )
-            config.pop("PYI_ARGS")
-        # An implicit `.env` is not trusted for values that run code or
-        # otherwise steer the build; accept them only from an explicit
-        # ENV_FILE or the command line
-        if not BuildConfig._is_set("ENV_FILE", dict(environ)):
-            unsafe = _IMPLICIT_ENV_EXEC_KEYS + _IMPLICIT_ENV_CONTROL_KEYS
-            for key in list(config):
-                parts = key.split("_", 1)
-                base = parts[1] if parts[0] in (
-                    "LINUX", "MACOS", "WINDOWS"
-                ) else key
-                if base in unsafe:
+        # A single pass over the keys: `PYI_ARGS` is never accepted from
+        # an environment file (the platform override would turn the list
+        # into a plain string), while the code-steering keys are only
+        # accepted from an explicit ENV_FILE. Both checks match the
+        # platform-prefixed forms (LINUX_PYI_ARGS, ...) via `base`
+        explicit = BuildConfig._is_set("ENV_FILE", dict(environ))
+        unsafe = set(
+            _IMPLICIT_ENV_EXEC_KEYS + _IMPLICIT_ENV_CONTROL_KEYS
+        )
+        for key in list(config):
+            parts = key.split("_", 1)
+            base = parts[1] if parts[0] in (
+                "LINUX", "MACOS", "WINDOWS"
+            ) else key
+            if base == "PYI_ARGS":
+                self.logger.warning(
+                    f"Ignoring {key} from environment file '{env_file}'; "
+                    "pass PyInstaller arguments on the command line "
+                    "after '--'"
+                )
+                config.pop(key)
+            elif base in unsafe and not explicit:
+                self.logger.warning(
+                    f"Ignoring {key} from implicit environment file "
+                    f"'{env_file}'; set ENV_FILE explicitly or pass "
+                    "this option on the command line"
+                )
+                config.pop(key)
+        # `dotenv_values` returns every value as a string, so "False",
+        # "0" or "no" would all be truthy in `Build.run` and silently
+        # skip the confirmation prompts or invert NO_CLEAN/ARCHIVE.
+        # Coerce the boolean flags here, before the argv merge, so the
+        # rest of the code always sees real booleans
+        for key in ("NO_CONFIRM", "NO_CLEAN", "ARCHIVE"):
+            raw = config.get(key)
+            if isinstance(raw, str):
+                value = raw.strip().lower()
+                config[key] = value in ("1", "true", "yes", "y")
+                if value not in (
+                        "0", "false", "no", "n", "1", "true", "yes", "y"
+                ):
                     self.logger.warning(
-                        f"Ignoring {key} from implicit environment file "
-                        f"'{env_file}'; set ENV_FILE explicitly or pass "
-                        "this option on the command line"
+                        f"Unrecognized boolean for {key}: {raw!r}; "
+                        f"treating as {config[key]}"
                     )
-                    config.pop(key)
         # Coerce target to a single-item list
         if (
             BuildConfig._is_set("TARGET", config) and
