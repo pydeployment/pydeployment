@@ -1,7 +1,7 @@
 from argparse import Namespace
 from glob import glob
 from os import sep, symlink
-from os.path import basename, dirname, exists, join
+from os.path import basename, dirname, exists, islink, join
 from re import Match, sub
 from shutil import copy, make_archive, move
 from subprocess import CalledProcessError
@@ -316,6 +316,13 @@ class BuildMacos(Build):
                 dirname(self.config.TARGET),
                 f"{basename_spec}~.spec"
             )
+            # Do not write the rewritten spec through a pre-existing
+            # symlink placed at the copy path
+            if islink(build_spec):
+                self.logger.error(
+                    f"Refusing to overwrite symlink: {build_spec}"
+                )
+                return 1
             copy(self.config.TARGET, build_spec)
             BuildMacos._sub("version=", self.config.VERSION, build_spec)
             if self.is_set("CERT"):

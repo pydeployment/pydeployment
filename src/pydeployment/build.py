@@ -338,7 +338,47 @@ class Build:
                 f"Invalid PyInstaller version: {self.config.PYI_VERSION}"
             )
             return 1
+        # FILENAME, VERSION and ID become parts of package, archive,
+        # image and desktop file names; reject a value that contains a
+        # path separator or a control character so nothing is written
+        # outside the working directory
+        for key in ("FILENAME", "VERSION", "ID"):
+            if self.is_set(key) and not Build._is_safe_name(
+                getattr(self.config, key)
+            ):
+                self.logger.error(
+                    f"Invalid character in {key}: "
+                    f"{getattr(self.config, key)!r}"
+                )
+                return 1
         return 0
+
+    @staticmethod
+    def _is_safe_name(value: str) -> bool:
+        """
+        Reports whether `value` is safe to use as a single file name.
+
+        The value is rejected when it is empty, a dot-only name (`.` or
+        `..`), contains a forward or backslash, or contains a carriage
+        return, newline, or NUL character. Such a value could escape
+        the directory it is written into or start a new line in a
+        generated file. The check is kept in one place so
+        `_validate_paths` and `BuildLinux._make_desktop_file` apply the
+        same rule.
+
+        :param value: Value to check
+        :type value: str
+        :return: False if the value is unsafe as a file name, True
+            otherwise
+        :rtype: bool
+        """
+        if not value or value in (".", ".."):
+            return False
+        separators = ("/", "\\")
+        if any(sep in value for sep in separators):
+            return False
+        control = ("\r", "\n", "\0")
+        return not any(c in value for c in control)
 
     def _format_options(self) -> str:
         """
@@ -363,7 +403,18 @@ class Build:
             for k in DISPLAY_ORDER if k in cfg and cfg[k]
         }
         options = "OPTIONS:\n{\n"
-        options += "".join(f"\t{k}: {v}\n" for k, v in display.items())
+        # Keep each option on one line: a newline in a value (e.g. from
+        # an implicit `.env`) must not forge extra lines in the summary
+        def _one_line(value: str | list[str]) -> str:
+            return (
+                str(value)
+                .replace("\r", "\\r")
+                .replace("\n", "\\n")
+                .replace("\0", "\\0")
+            )
+        options += "".join(
+            f"\t{k}: {_one_line(v)}\n" for k, v in display.items()
+        )
         options += "}"
         return options
 
@@ -391,7 +442,7 @@ class Build:
         )
         if not self.config.NO_CONFIRM:
             try:
-                response = input("Continue (Y/n)? ").upper()
+                response = input("Continue (y/N)? ").upper()
             except EOFError:
                 self.logger.error(
                     "No confirmation available; pass --no-confirm to delete"
@@ -582,7 +633,7 @@ class Build:
             if not self.config.NO_CONFIRM:
                 # Closed stdin is a refusal here, matching the delete prompt
                 try:
-                    response = input("Confirm build (Y/n)? ").upper()
+                    response = input("Confirm build (y/N)? ").upper()
                 except EOFError:
                     self.logger.error(
                         "No confirmation available; pass --no-confirm to build"
