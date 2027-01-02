@@ -1,6 +1,6 @@
 from argparse import ArgumentError, Namespace
 from os import environ
-from os.path import basename, exists
+from os.path import basename, exists, isfile
 from sys import argv
 
 from dotenv import dotenv_values
@@ -198,9 +198,9 @@ class BuildConfig:
         Verifies that the configuration names a target and that every
         target listed in `TARGET` exists on disk.
 
-        A missing target or a missing file is logged through the package
-        logger and makes the method return `1`. It returns `0` when all
-        targets are usable.
+        A missing target, a missing file, or a target that is not a
+        regular file is logged through the package logger and makes the
+        method return `1`. It returns `0` when all targets are usable.
 
         :param config: Configuration dictionary
         :type config: dict
@@ -215,6 +215,13 @@ class BuildConfig:
                 if not exists(target):
                     raise ArgumentError(
                         None, f"Target '{target}' not found"
+                    )
+                # `exists` is true for directories too; PyInstaller
+                # needs a script or spec file, so reject anything else
+                # here instead of failing partway through the build
+                if not isfile(target):
+                    raise ArgumentError(
+                        None, f"Target '{target}' is not a file"
                     )
         except ArgumentError as e:
             self.logger.error(e)

@@ -336,6 +336,12 @@ class BuildMacos(Build):
                 "bundle_identifier=", self.config.ID, build_spec
             )
             self.run_pyinstaller(build_spec)
+            if islink("build"):
+                self.logger.error(
+                    "Refusing to move the rewritten spec into a "
+                    "symlinked directory: build"
+                )
+                return 1
             move(build_spec, "build")
         else:
             if self.is_set("CERT"):
