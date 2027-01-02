@@ -145,17 +145,17 @@ def test_build_override_platform_vars_new_key(build: Build) -> None:
 @mark.parametrize(
     "pyi_args,result",
     (
-            ([], ["-o", "opt"]),
-            (["t"], ["t", "-o", "opt"]),
-            (["--", "t"], ["-o", "opt", "--", "t"]),
-            (["t", "--", "t"], ["t", "-o", "opt", "--", "t"]),
-            (["-o", "opt"], ["-o", "opt"]),
-            (["t", "--option", "opt"], ["t", "--option", "opt"]),
-            (["-o", "opt", "--", "t"], ["-o", "opt", "--", "t"]),
-            (
-                    ["t", "--option", "opt", "--", "t"],
-                    ["t", "--option", "opt", "--", "t"]
-            )
+        ([], ["-o", "opt"]),
+        (["t"], ["t", "-o", "opt"]),
+        (["--", "t"], ["-o", "opt", "--", "t"]),
+        (["t", "--", "t"], ["t", "-o", "opt", "--", "t"]),
+        (["-o", "opt"], ["-o", "opt"]),
+        (["t", "--option", "opt"], ["t", "--option", "opt"]),
+        (["-o", "opt", "--", "t"], ["-o", "opt", "--", "t"]),
+        (
+            ["t", "--option", "opt", "--", "t"],
+            ["t", "--option", "opt", "--", "t"]
+        )
     )
 )
 def test_build_validate_pyi_arg(
@@ -306,9 +306,9 @@ def test_build_calc_dir_size_missing_path(tmp_file: TmpFile) -> None:
         (["echo", "test"], "test", does_not_raise()),
         ([], "", raises(ValueError)),
         (
-                [executable, "-c", "import sys; sys.exit(2)"],
-                "",
-                raises(CalledProcessError)
+            [executable, "-c", "import sys; sys.exit(2)"],
+            "",
+            raises(CalledProcessError)
         )
     )
 )
