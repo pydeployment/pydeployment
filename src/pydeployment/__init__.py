@@ -162,11 +162,13 @@ def redact_command(cmd: list) -> list[str]:
                             redacted[i + 1] = "***"
                             masked.add(i + 1)
                     else:
-                        # `-yPsecret`: the rest of the token is the value
+                        # `-yPsecret`: the rest of the token is the
+                        # value
                         redacted[i] = f"{arg[:pos + 1]}***"
-                    # The first sensitive short flag consumes the rest of
-                    # the token (or the next argument); later characters
-                    # are part of that value and must not be re-read as flags
+                    # The first sensitive short flag consumes the rest
+                    # of the token (or the next argument); later
+                    # characters are part of that value and must not be
+                    # re-read as flags
                     break
     return redacted
 
