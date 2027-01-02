@@ -369,6 +369,32 @@ def test_build_config_validate_target_multiple_targets(
 
 
 @mark.order(3)
+def test_build_config_validate_target_rejects_directory(
+    build_config: BuildConfig,
+    tmp_file: TmpFile
+) -> None:
+    """
+    Checks that `_validate_target` rejects a directory target.
+
+    `exists` is true for a directory, but PyInstaller needs a script or
+    spec file, so a `TARGET` pointing at a directory must fail with
+    `1` instead of passing validation. A regular file target in the
+    same test must still return `0`.
+
+    :param build_config: Instance of BuildConfig for the system OS
+    :type build_config: pydeployment.build_config.BuildConfig
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    """
+    # A directory exists on disk but is not a file PyInstaller can run
+    d = tmp_file(dir_="pkg")[0]
+    assert build_config._validate_target({"TARGET": [d]}) == 1
+    # A regular file target must still pass validation
+    _, p = tmp_file(dir_="files", path="app.py")
+    assert build_config._validate_target({"TARGET": [p]}) == 0
+
+
+@mark.order(3)
 @mark.parametrize(
     "target,pyi_args,output",
     (
