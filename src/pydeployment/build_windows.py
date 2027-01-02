@@ -87,11 +87,20 @@ class BuildWindows(Build):
         """
         self.logger.info(f"Packaging app: {basename(appdir)}")
         # A leftover `build` tree (`--no-clean`) may contain symlinks;
-        # refuse to write the NSIS inputs through them
+        # refuse to write the NSIS inputs through them. The NSIS value
+        # files below use the NSIS variable names, so they must be
+        # guarded as well; this tuple must stay in sync with the keys
+        # of `nsis_params`
+        value_files = (
+            "APPDIR", "FILENAME", "APPNAME", "VERSION", "AUTHOR",
+            "PUBLISHER", "DESCRIPTION", "ICON", "LICENSE", "INSTALLSIZE",
+            "ARCH"
+        )
         if islink("build") or any(
-            islink(join("build", name)) for name in (
-                "build.nsi", basename(self.config.ICON), "LICENSE.txt"
-            )
+                islink(join("build", name)) for name in (
+                        "build.nsi", basename(self.config.ICON), "LICENSE.txt",
+                        *value_files
+                )
         ):
             self.logger.error(
                 "Refusing to write build files through a symlink in build/"
