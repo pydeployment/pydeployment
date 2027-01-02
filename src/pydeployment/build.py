@@ -273,6 +273,15 @@ class Build:
                         if arg.startswith(f"{opt}="):
                             basename_py = arg.split("=", 1)[1]
                             break
+            # `-n`/`--name` becomes the basename of the spec file that
+            # is moved into `build`; reject a value with a path
+            # separator or control character so the move cannot read
+            # from outside the spec directory
+            if not Build._is_safe_name(basename_py):
+                self.logger.error(
+                    f"Invalid PyInstaller name: {basename_py!r}"
+                )
+                return 1
             if "--specpath" in args:
                 index = args.index("--specpath")
                 basename_py = join(args[index + 1], basename_py)
@@ -519,6 +528,13 @@ class Build:
         spec = "pyinstaller"
         if self.pyi_version:
             spec += f"=={self.pyi_version}"
+        else:
+            # Warn rather than refuse: an unpinned installation
+            # resolves to whatever PyPI serves at build time
+            self.logger.warning(
+                "Installing PyInstaller without a version pin; the latest "
+                "release will be used"
+            )
         self.run_command(
             [self.py, "-m", "pip", "install", spec],
             self.logger.info

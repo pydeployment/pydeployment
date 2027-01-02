@@ -252,7 +252,11 @@ class BuildLinux(Build):
         :return: Package filename or return code
         :rtype: str | int
         """
-        self.run_pyinstaller(self.config.TARGET)
+        result = self.run_pyinstaller(self.config.TARGET)
+        if result:
+            # Do not package a pre-existing `dist` (for example, one
+            # kept by --no-clean) when PyInstaller never ran
+            return result
         try:
             appdir = glob(join("dist", "*"))[0]
         except IndexError:
@@ -291,16 +295,20 @@ class BuildLinux(Build):
         self.logger.debug(f"Packaged app: {package}")
         return package
 
-    def make_arc(self) -> str:
+    def make_arc(self) -> str | int:
         """
         Builds the Linux archive package.
 
         PyInstaller is run on the configured target and the `dist`
         directory is packaged by `_make_arc_from_appdir`.
 
-        :return: Package filename
-        :rtype: str
+        :return: Package filename or return code
+        :rtype: str | int
         """
-        self.run_pyinstaller(self.config.TARGET)
+        result = self.run_pyinstaller(self.config.TARGET)
+        if result:
+            # Do not package a pre-existing `dist` (for example, one
+            # kept by --no-clean) when PyInstaller never ran
+            return result
         appdir = "dist"
         return self._make_arc_from_appdir(appdir)
