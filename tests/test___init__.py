@@ -37,9 +37,13 @@ import pydeployment
         (["--passw=secret"], ["--passw=***"]),
         (["--passw", "secret"], ["--passw", "***"]),
         (["--codesign-id", "Developer ID"], ["--codesign-id", "***"]),
-        (["--codesign-identity", "Developer ID"], ["--codesign-identity", "***"]),
+        (
+            ["--codesign-identity", "Developer ID"],
+            ["--codesign-identity", "***"]),
         (["--key", "secret"], ["--key", "***"]),
         (["-P=secret"], ["-P=***"]),
+        (["-yP", "secret"], ["-yP", "***"]),
+        (["-yP"], ["-yP"]),
         (["--Password", "x"], ["--Password", "x"]),
         (["--config", "x"], ["--config", "x"]),
         (["--p", "x"], ["--p", "***"])

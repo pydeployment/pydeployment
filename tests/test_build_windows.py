@@ -433,6 +433,60 @@ def test_build_windows_make_app_from_appdir_invalid_value(
 
 @mark.order(7)
 @windows
+def test_build_windows_make_app_from_appdir_symlink_refused(
+    build_windows: BuildWindows,
+    tmp_file: TmpFile,
+    monkeypatch: MonkeyPatch
+) -> None:
+    """
+    Checks that `_make_app_from_appdir` refuses to write through a
+    symlink in `build`.
+
+    A `build` tree left over from an earlier `--no-clean` run may
+    contain symlinks, so a value file that is a link must stop
+    packaging: `_make_app_from_appdir` must return `1` before copying
+    the template or writing any info file, and must not run
+    `makensis`. `islink` is stubbed so the guard is exercised without
+    needing symlink privileges on Windows.
+
+    :param build_windows: Instance of BuildWindows
+    :type build_windows: pydeployment.build_windows.BuildWindows
+    :param tmp_file: Temporary file function
+    :type tmp_file: TmpFile
+    :param monkeypatch: Monkeypatch fixture
+    :type monkeypatch: _pytest.monkeypatch.MonkeyPatch
+    """
+    # The `build` directory receives the NSIS inputs
+    tmp_file(dir_="build")
+    # An app directory for the installer inputs
+    d, _ = tmp_file(dir_="test", path="test")
+    # Record whether makensis was reached
+    calls = []
+    def fake_run(
+        cmd: list[str],
+        method: object = None,
+        **kwargs: object
+    ) -> str:
+        # Record the run without executing makensis
+        calls.append(cmd)
+        return ""
+    with monkeypatch.context() as m:
+        # Pretend one of the NSIS value files is a symlink
+        m.setattr(
+            "pydeployment.build_windows.islink",
+            lambda path: path == join("build", "APPDIR")
+        )
+        # Skip the real makensis run
+        m.setattr("pydeployment.build.run_command", fake_run)
+        assert build_windows._make_app_from_appdir(d) == 1
+    # No command may run and no build input may be written
+    assert not calls
+    assert not exists(join("build", "build.nsi"))
+    assert not exists(join("build", "APPDIR"))
+
+
+@mark.order(7)
+@windows
 def test_build_windows_make_app(build_windows: BuildWindows) -> None:
     """
     Runs the installer build end to end.
